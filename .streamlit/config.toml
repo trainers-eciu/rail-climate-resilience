@@ -19,4 +19,6 @@ font = "Arial, 'Helvetica Neue', sans-serif"
 redColor = "#F8423A"
 orangeColor = "#E69F00"
 yellowColor = "#F0E442"
+# dark text on yellow, so the demo banner and Watch labels stay readable
+yellowTextColor = "#5C4D00"
 grayColor = "#5F6366"
