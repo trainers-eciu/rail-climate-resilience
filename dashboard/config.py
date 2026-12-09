@@ -95,6 +95,13 @@ BASEMAPS = {
     "Colourful map": "OpenStreetMap",
 }
 MAP_HEIGHT_PX = 550
+# relative widths of the five top metrics, the last one holds a km range and needs more room
+METRIC_COLUMN_WIDTHS = [1, 1, 1, 1, 1.8]
+# tab labels, larger and bolder than body text so the tabs stand out as navigation
+TAB_FONT_SIZE_REM = 1.2
+TAB_FONT_WEIGHT = 600
+TAB_GAP_REM = 1.5
+TAB_UNDERLINE_COLOUR = BRAND_GREY
 # zoom level when a problem stretch is shown on the map
 FOCUS_ZOOM = 14
 FOCUS_COLOUR = BRAND_RED

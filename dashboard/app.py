@@ -81,7 +81,7 @@ def km_range_text(low_km: float, high_km: float) -> str:
     if low_text == high_text:
         low_text = f"{low_km:.2f}"
         high_text = f"{high_km:.2f}"
-    return f"{low_text} to {high_text} km"
+    return f"{low_text}–{high_text} km"
 
 
 def capitalised(text: str) -> str:
@@ -414,8 +414,25 @@ def about_tab() -> None:
     )
 
 
+def tab_style() -> str:
+    """CSS that makes the tab labels larger and bold, Streamlit has no theme setting for it"""
+    return (
+        "<style>"
+        '[role="tablist"] {'
+        f" gap: {config.TAB_GAP_REM}rem;"
+        f" border-bottom: 2px solid {config.TAB_UNDERLINE_COLOUR};"
+        " }"
+        '[data-testid="stTab"] p {'
+        f" font-size: {config.TAB_FONT_SIZE_REM}rem;"
+        f" font-weight: {config.TAB_FONT_WEIGHT};"
+        " }"
+        "</style>"
+    )
+
+
 def main() -> None:
     st.set_page_config(page_title="Rail climate risk", page_icon="🚆", layout="wide")
+    st.html(tab_style())
     data = cached_data()
     stations = stations_from_table(data.stations)
     as_of = data.forecast["time"].min()
@@ -456,7 +473,7 @@ def main() -> None:
     segments["forest_zone"] = segments["worst_zone"].map(ZONE_TEXT)
     actions = alert_table(prioritised, segments, stations)
 
-    columns = st.columns(5)
+    columns = st.columns(config.METRIC_COLUMN_WIDTHS)
     counts = segments["priority"].value_counts()
     for column, label in zip(columns, PRIORITY_LABELS.values()):
         column.metric(label, f"{int(counts.get(label, 0))} km", border=True)
