@@ -115,7 +115,11 @@ def make_sensitivity(segments: gpd.GeoDataFrame) -> pd.DataFrame:
     """Made-up reach totals for stricter tree distance and height cut-offs"""
     route_km = segments["length_m"].sum() / 1000
     rows = []
-    for layer, column in [("reach_track", "reach_m"), ("reach_wire", "reach_wire_m")]:
+    layers = [
+        (config.SENSITIVITY_TRACK_LAYER, "reach_m"),
+        (config.SENSITIVITY_WIRE_LAYER, "reach_wire_m"),
+    ]
+    for layer, column in layers:
         base_km = segments[column].sum() / 1000
         base_count = int((segments[column] > 0).sum())
         top5 = segments.sort_values(column, ascending=False)["segment_id"].head(5)

@@ -33,6 +33,10 @@ DIAGNOSTIC_INTERVAL_DAYS = 14
 # a hit segment needs its own inspection if the next run is more than this after the event
 INSPECTION_MARGIN_DAYS = 2
 
+# layer names in sensitivity.csv, as the tree-fall layer writes them
+SENSITIVITY_WIRE_LAYER = "wire"
+SENSITIVITY_TRACK_LAYER = "track"
+
 # hours of forecast shown in the charts, counted from the forecast run
 FORECAST_WINDOW_H = 72
 

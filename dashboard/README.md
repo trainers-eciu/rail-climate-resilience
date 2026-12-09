@@ -74,7 +74,7 @@ misses a column.
 | `segments.geojson` | tree-fall layer | `segment_id, km_start, km_end, length_m, zone1_m, zone2_m, zone3_m, worst_zone, min_forest_dist_m, nearest_station, max_tree_height_m, tree_can_reach, reach_m, tree_can_reach_wire, reach_wire_m` |
 | `hotspots.csv` | tree-fall layer | `rank, segment_id, km_start, km_end, zone, length_m, lat, lon, nearest_station, max_tree_height_m, min_tree_dist_m, location, reason` |
 | `assets.geojson` | tree-fall layer | `asset_type, osm_id, name, segment_id, km, dist_to_track_m, ...` |
-| `sensitivity.csv` | tree-fall layer | `min_dist_m, min_height_m, layer, reach_km, reach_pct, n_segments, top5_segment_ids` |
+| `sensitivity.csv` | tree-fall layer | `min_dist_m, min_height_m, layer (wire/track), reach_km, reach_pct, n_segments, top5_segment_ids` |
 | `alerts.csv` | weather engine | `segment_id, point_id, date, hazard, level, value, threshold, rule, verified, forecast_run, lead_time_h` |
 | `forecast.csv` | weather engine | `point_id, time, air_temp_c, wind_ms, gust_ms, precip_mm, radiation_wm2, rail_temp_c` |
 | `weather_points.csv` | weather engine | `point_id, name, lat, lon, km_from_vilnius, area, segment_ids` |

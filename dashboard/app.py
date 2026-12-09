@@ -74,6 +74,16 @@ def segment_places(segments: pd.DataFrame, stations: Stations) -> list[str]:
     ]
 
 
+def km_range_text(low_km: float, high_km: float) -> str:
+    """Range with one decimal, or two when one decimal would show the same number twice"""
+    low_text = f"{low_km:.1f}"
+    high_text = f"{high_km:.1f}"
+    if low_text == high_text:
+        low_text = f"{low_km:.2f}"
+        high_text = f"{high_km:.2f}"
+    return f"{low_text} to {high_text} km"
+
+
 def capitalised(text: str) -> str:
     return text[0].upper() + text[1:]
 
@@ -450,10 +460,12 @@ def main() -> None:
     counts = segments["priority"].value_counts()
     for column, label in zip(columns, PRIORITY_LABELS.values()):
         column.metric(label, f"{int(counts.get(label, 0))} km", border=True)
-    wire_range = data.sensitivity[data.sensitivity["layer"] == "reach_wire"]["reach_km"]
+    wire_range = data.sensitivity[
+        data.sensitivity["layer"] == config.SENSITIVITY_WIRE_LAYER
+    ]["reach_km"]
     columns[4].metric(
         "Trees can hit the wires",
-        f"{wire_range.min():.0f} to {wire_range.max():.0f} km",
+        km_range_text(wire_range.min(), wire_range.max()),
         help="Screening result. The range comes from different tree height and distance "
         "cut-offs. Needs field checks.",
         border=True,
