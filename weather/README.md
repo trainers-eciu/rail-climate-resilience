@@ -75,7 +75,7 @@ All thresholds are in `config.py`.
 | File | Content |
 |---|---|
 | `alerts.csv` | one row per segment, day and hazard that triggers (no row = no alert): `segment_id, point_id, date, hazard, level, value, threshold, rule, verified, forecast_run, lead_time_h` |
-| `forecast.csv` | hourly values per point: `point_id, time, air_temp_c, wind_ms, gust_ms, precip_mm, radiation_wm2, rail_temp_c` |
+| `forecast.csv` | hourly values per point from the forecast run's hour onwards (up to 7 days): `point_id, time, air_temp_c, wind_ms, gust_ms, precip_mm, radiation_wm2, rail_temp_c` |
 | `weather_points.csv` | `point_id, name, lat, lon, km_from_vilnius, area, segment_ids` |
 | `chart_*_72h.png` | 72 h temperature, wind and rain for one example point (Radviliškis) |
 | `demo/` | the same files from demo mode, plus `chart_heatwave_simulated.png` |
