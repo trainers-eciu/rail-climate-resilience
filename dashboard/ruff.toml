@@ -1,0 +1,3 @@
+# the dashboard uses flat imports (import config), so its own modules count as first-party
+extend = "../pyproject.toml"
+src = ["."]

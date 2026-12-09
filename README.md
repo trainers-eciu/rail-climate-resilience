@@ -15,7 +15,7 @@ outputs.
 ## Setup and run
 
 You need Python 3.12 or newer. Run every command from the repo root (the folder with this
-README). There are two ways to set up the same environment; pick one.
+README). There are two ways to set up the same environment. Pick one.
 
 ### Option A: with uv (recommended)
 
@@ -83,11 +83,16 @@ Otherwise the package is missing for everyone else.
 With uv (`uv sync --all-groups` first):
 
 ```bash
-uv run pytest          # tests
-uv run ruff check .    # lint
-uv run ruff format .   # format
-uv run ty check        # type check
+uv run pytest            # all tests (dashboard, tree_risk, weather)
+uv run pytest dashboard  # one part only
+uv run ruff check .      # lint
+uv run ruff format .     # format
+uv run ty check          # type check
 ```
+
+Every part has its own `config.py` and uses flat imports. Each part's
+`tests/conftest.py` makes its own modules win before its test files are imported, so
+one pytest run can test all parts.
 
 Without uv, the dev tools are not in `requirements.txt`. Install them into the activated
 environment with `pip install pytest ruff ty`, then run the same commands without `uv run`.

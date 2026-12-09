@@ -1,0 +1,124 @@
+"""Settings for the dashboard and its demo data generator"""
+
+from pathlib import Path
+from typing import Literal
+
+DASHBOARD_DIR = Path(__file__).parent
+DATA_DIR = DASHBOARD_DIR / "data"
+# a file with this name in DATA_DIR marks the data as made up
+DEMO_MARKER_FILE = "DEMO_DATA"
+# a file with this name in DATA_DIR marks the weather files as simulated, not a forecast
+SIMULATED_WEATHER_MARKER_FILE = "SIMULATED_WEATHER"
+
+SEGMENT_ID_FORMAT = "VK-{:03d}"
+TIMEZONE = "Europe/Vilnius"
+
+# alert levels used in alerts.csv
+HAZARDOUS_LEVEL = 2
+SEVERE_LEVEL = 3
+
+# official weather criteria, used for the chart lines and the demo alerts
+HEAT_DAY_C = 30.0
+HEATWAVE_MIN_DAYS = 3
+GUST_HAZARDOUS_MS = 15.0
+GUST_SEVERE_INLAND_MS = 24.0
+GUST_SEVERE_COASTAL_MS = 28.0
+RAIN_HAZARDOUS_MM_12H = 15.0
+RAIN_SEVERE_MM_12H = 50.0
+# team assumption, not an official criterion
+RAIL_SPEED_LIMIT_C = 50.0
+
+# diagnostic train interval, about two weeks (stated assumption)
+DIAGNOSTIC_INTERVAL_DAYS = 14
+# a hit segment needs its own inspection if the next run is more than this after the event
+INSPECTION_MARGIN_DAYS = 2
+
+# layer names in sensitivity.csv, as the tree-fall layer writes them
+SENSITIVITY_WIRE_LAYER = "wire"
+SENSITIVITY_TRACK_LAYER = "track"
+
+# hours of forecast shown in the charts, counted from the forecast run
+FORECAST_WINDOW_H = 72
+
+# brand palette
+BRAND_RED = "#F8423A"
+BRAND_DARK_CHERRY = "#621244"
+BRAND_VIOLET = "#9063CD"
+BRAND_LILAC = "#CCAED0"
+BRAND_GREY = "#D0D3D4"
+BRAND_BLACK = "#000000"
+# darker grey derived from the brand grey, readable as text on white
+MUTED_GREY = "#5F6366"
+
+# colour-blind safe status and data colours (Okabe-Ito), used next to the brand colours
+STATUS_ORANGE = "#E69F00"
+STATUS_YELLOW = "#F0E442"
+DATA_GREEN = "#009E73"
+DATA_LIGHT_GREEN = "#8FD1B8"
+DATA_BLUE = "#0072B2"
+
+# priority from urgent to calm, a warning scale that starts at the brand red. Neighbours
+# differ in lightness and line width, so the map also reads for colour-blind viewers
+PRIORITY_COLOURS = {
+    "Act now": BRAND_RED,
+    "Prepare": STATUS_ORANGE,
+    "Watch": STATUS_YELLOW,
+    "Normal": MUTED_GREY,
+}
+PRIORITY_LINE_WEIGHTS = {"Act now": 7, "Prepare": 5, "Watch": 4, "Normal": 2}
+# dark outline under the priority lines, so light colours stay visible on the basemap
+CASING_COLOUR = "#333333"
+CASING_EXTRA_WEIGHT = 2
+# Streamlit colour names for the priority labels, recoloured in .streamlit/config.toml
+BadgeColour = Literal["red", "orange", "yellow", "gray"]
+PRIORITY_BADGE_COLOURS: dict[str, BadgeColour] = {
+    "Act now": "red",
+    "Prepare": "orange",
+    "Watch": "yellow",
+    "Normal": "gray",
+}
+
+# extra map layers have their own colours and a dashed line, so they never look like a
+# priority level
+REACH_WIRE_COLOUR = BRAND_VIOLET
+REACH_TRACK_COLOUR = BRAND_DARK_CHERRY
+ZONE_COLOURS = {1: DATA_GREEN, 2: DATA_LIGHT_GREEN}
+HOTSPOT_COLOUR = BRAND_VIOLET
+FORECAST_POINT_COLOUR = DATA_BLUE
+ASSET_COLOUR = BRAND_BLACK
+LAYER_LINE_WEIGHT = 5
+LAYER_DASH = "8 6"
+
+# calm basemap first, OpenStreetMap as a switchable alternative
+BASEMAPS = {
+    "Light grey map": "Esri.WorldGrayCanvas",
+    "Colourful map": "OpenStreetMap",
+}
+MAP_HEIGHT_PX = 550
+# relative widths of the five top metrics, the last one holds a km range and needs more room
+METRIC_COLUMN_WIDTHS = [1, 1, 1, 1, 1.8]
+# tab labels, larger and bolder than body text so the tabs stand out as navigation
+TAB_FONT_SIZE_REM = 1.2
+TAB_FONT_WEIGHT = 600
+TAB_GAP_REM = 1.5
+TAB_UNDERLINE_COLOUR = BRAND_GREY
+# zoom level when a problem stretch is shown on the map
+FOCUS_ZOOM = 14
+FOCUS_COLOUR = BRAND_RED
+FOCUS_OUTLINE_COLOUR = BRAND_BLACK
+CHART_COLOURS = {
+    "air": MUTED_GREY,
+    "rail": BRAND_RED,
+    "gust": BRAND_VIOLET,
+    "threshold": BRAND_BLACK,
+    "assumption": BRAND_DARK_CHERRY,
+}
+
+# demo data: fixed seed and forecast time, so every run writes the same files
+DEMO_SEED = 42
+DEMO_FORECAST_RUN = "2026-07-20T06:00:00+03:00"
+DEMO_FORECAST_HOURS = 72
+# spacing of the demo forecast points along the line
+DEMO_POINT_SPACING_KM = 20
+# stand-in geometry and places, copied once from the tree-fall layer output
+DEMO_SOURCE_DIR = DASHBOARD_DIR.parent / "tree_risk" / "output"
