@@ -34,6 +34,15 @@ LAYER_EXPLANATIONS = {
 
 LEGEND_TEMPLATE = """
 {% macro html(this, kwargs) %}
+<style>
+@media (min-width: WIDEpx) {
+  .leaflet-control-layers-list { display: block !important; }
+  .leaflet-control-layers-toggle { display: none !important; }
+}
+@media (max-width: NARROWpx) {
+  .legend-extra { display: none; }
+}
+</style>
 <div style="position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: white;
      padding: 8px 12px; border: 1px solid #D0D3D4; border-radius: 6px;
      font: 12px Arial, sans-serif; line-height: 18px;">
@@ -61,11 +70,18 @@ def legend_dot(colour: str, label: str) -> str:
 
 
 def add_legend(fmap: folium.Map) -> None:
-    """Static legend in the lower left corner, every colour appears once"""
+    """
+    Static legend in the lower left corner, every colour appears once.
+
+    On a narrow map (a phone) the legend shows only the priority colours and the layer
+    box is folded into its button, so the map stays visible. On a wide map the layer box
+    stays open.
+    """
     rows = ["<b>Priority</b><br>"]
     for label, colour in config.PRIORITY_COLOURS.items():
         weight = config.PRIORITY_LINE_WEIGHTS[label]
         rows.append(legend_row(colour, weight, label, dashed=False))
+    rows.append('<div class="legend-extra">')
     rows.append("<b>Extra layers</b> (switch on top right)<br>")
     weight = config.LAYER_LINE_WEIGHT
     layer_rows = [
@@ -79,8 +95,14 @@ def add_legend(fmap: folium.Map) -> None:
     rows.append(legend_dot(config.HOTSPOT_COLOUR, "Tree hotspot"))
     rows.append(legend_dot(config.FORECAST_POINT_COLOUR, "Forecast point"))
     rows.append(legend_dot(config.ASSET_COLOUR, "Level crossing or substation"))
+    rows.append("</div>")
+    template = (
+        LEGEND_TEMPLATE.replace("ROWS", "".join(rows))
+        .replace("WIDE", str(config.NARROW_MAX_WIDTH_PX + 1))
+        .replace("NARROW", str(config.NARROW_MAX_WIDTH_PX))
+    )
     legend = MacroElement()
-    legend._template = Template(LEGEND_TEMPLATE.replace("ROWS", "".join(rows)))
+    legend._template = Template(template)
     fmap.get_root().add_child(legend)
 
 
@@ -249,6 +271,6 @@ def risk_map(
     if focus is not None:
         first, last, label = focus
         add_focus(fmap, segments.iloc[first : last + 1], label)
-    folium.LayerControl(collapsed=False).add_to(fmap)
+    folium.LayerControl(collapsed=True).add_to(fmap)
     add_legend(fmap)
     return fmap

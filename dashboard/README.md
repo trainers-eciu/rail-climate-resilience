@@ -11,8 +11,13 @@ uv run streamlit run dashboard/app.py
 ```
 
 Run it from the repo root, so Streamlit picks up `.streamlit/config.toml` (brand theme,
-usage statistics switched off). The app reads every file from `dashboard/data/`. Marker
-files in that folder label the data with a banner:
+usage statistics switched off). A switch under the title picks a scenario. Each scenario
+is one folder in `dashboard/data/` with a full set of input files (see
+[Demo data](#demo-data)), listed in `SCENARIOS` in `config.py`. The files are read once
+per server and kept in memory, because they don't change while the app runs. Restart
+the app after changing them.
+
+Marker files in a scenario folder label its data with a banner:
 
 | Marker file | Meaning | Banner |
 | --- | --- | --- |
@@ -23,16 +28,18 @@ files in that folder label the data with a banner:
 
 With no marker file, the data is shown as real.
 
-The screen has five tabs: an overview with the map and the most urgent actions, all
-actions as cards, the inspection list, the forecast charts per point (the 72 h after the
-forecast run, even when `forecast.csv` covers more), and how it works.
+The screen has five tabs: an overview with the map and the most urgent actions, the
+actions as cards (the first 12, all of them in a table below), the inspection list, the
+forecast charts per point (the 72 h after the forecast run, even when `forecast.csv`
+covers more), and how it works. Only the open tab is built. The layout works on phones:
+there the legend shows only the priority colours and the layer box folds into a button.
 Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
 Radviliškis"). Internal segment IDs appear only as small "Ref" text.
 
 ## Using the map
 
 The map is on the Overview tab. At start it shows the whole line, coloured by priority,
-on a light grey background.
+on a greyscale background.
 
 - **Read the line.** Each 1 km stretch has the colour of its priority: red = Act now,
   orange = Prepare, yellow = Watch, dark grey = Normal. More urgent stretches are also
@@ -40,7 +47,7 @@ on a light grey background.
 - **Hover a stretch** to see its place, priority, alerts, forest zone and how many metres
   of it trees can hit the wires.
 - **Switch layers** in the box in the upper right corner:
-  - background: "Light grey map" (default) or "Colourful map",
+  - background: "Greyscale" (default) or "Colour",
   - extra layers, drawn as dashed lines: trees that can hit the wires, trees that can
     fall on the track, and forest within 10 m of the track,
   - points: top tree hotspots, forecast points, and level crossings and substations.
@@ -57,26 +64,26 @@ on a light grey background.
 
 ## Demo data
 
-`dashboard/data/` holds the demo inputs. To fill it again:
+`dashboard/data/` holds three scenario folders. To write them again (for example after a
+new tree-fall run):
 
 ```bash
 uv run python dashboard/make_demo_data.py
 ```
 
-- **Real data, copied unchanged:** the tree files (`segments.geojson`, `hotspots.csv`,
-  `sensitivity.csv`, `assets.geojson`, `hubs.geojson`) from `tree_risk/output/`, and the
-  weather files (`alerts.csv`, `forecast.csv`, `weather_points.csv`) from the replay of the
-  28-29 July 2024 storm in `weather/snapshots/replay_storm_2024/` (the forecast as it was
-  on 27 July 2024 at 06:00).
-- **Made up:** `diagnostic_runs.csv`, a run every two weeks with the last run on 24 July
-  and the next one planned for 7 August, so the storm falls between two runs.
+| Folder | Weather | Markers |
+| --- | --- | --- |
+| `local_storm` (default) | simulated storm near Kaišiadorys and rain near the coast, so only part of the line is hit | `SIMULATED_WEATHER`, `DEMO_RUN_LOG` |
+| `storm_2024` | real replay of the 28-29 July 2024 storm (`weather/snapshots/replay_storm_2024/`), it hits the whole line | `REPLAY`, `DEMO_RUN_LOG` |
+| `heatwave_2026` | real replay of the 27 June to 1 July 2026 heatwave (`weather/snapshots/replay_heatwave_2026/`) | `REPLAY`, `DEMO_RUN_LOG` |
 
-The script writes the `REPLAY` and `DEMO_RUN_LOG` markers and removes `DEMO_DATA` and
-`SIMULATED_WEATHER`. Run it again after a new tree-fall run.
+Every folder has the real tree files from `tree_risk/output/`, copied unchanged. The
+diagnostic run log is made up in every folder: a run every two weeks, with the event
+between two runs. The script rewrites each folder from scratch.
 
-To use other files, copy them into `dashboard/data/` with the same names and set the
-marker files to match (see [Run](#run)). No code change is needed. The loader stops with
-a clear error if a file misses a column.
+To use other files, put them into a scenario folder with the same names and set the
+marker files to match. No code change is needed. The loader stops with a clear error if a
+file misses a column.
 
 ## Input files
 

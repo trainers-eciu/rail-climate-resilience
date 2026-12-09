@@ -96,8 +96,8 @@ LAYER_DASH = "8 6"
 
 # calm basemap first, OpenStreetMap as a switchable alternative
 BASEMAPS = {
-    "Light grey map": "Esri.WorldGrayCanvas",
-    "Colourful map": "OpenStreetMap",
+    "Greyscale": "Esri.WorldGrayCanvas",
+    "Colour": "OpenStreetMap",
 }
 MAP_HEIGHT_PX = 550
 # relative widths of the five top metrics, the last one holds a km range and needs more room
@@ -107,6 +107,13 @@ TAB_FONT_SIZE_REM = 1.2
 TAB_FONT_WEIGHT = 600
 TAB_GAP_REM = 1.5
 TAB_UNDERLINE_COLOUR = BRAND_GREY
+# screens up to this width count as phones (Streamlit stacks its columns below it too)
+NARROW_MAX_WIDTH_PX = 640
+# smaller title, tabs and metrics on phones, so the first screen shows more than headers
+NARROW_TITLE_SIZE_REM = 1.8
+NARROW_TAB_FONT_SIZE_REM = 1.0
+NARROW_TAB_GAP_REM = 0.8
+NARROW_METRIC_VALUE_SIZE_REM = 1.5
 # zoom level when a problem stretch is shown on the map
 FOCUS_ZOOM = 14
 FOCUS_COLOUR = BRAND_RED
@@ -119,11 +126,30 @@ CHART_COLOURS = {
     "assumption": BRAND_DARK_CHERRY,
 }
 
-# demo data: real tree-fall output and a real weather replay, plus a made-up run log
+# most cards shown in the Actions tab, the full list is in the table below them
+MAX_ACTION_CARDS = 12
+
+# scenarios the app can switch between: label -> folder in DATA_DIR, the first is the default
+SCENARIOS = {
+    "Local storm (simulated)": "local_storm",
+    "Storm July 2024": "storm_2024",
+    "Heatwave June 2026": "heatwave_2026",
+}
+
+# demo data: real tree-fall output for every scenario
 DEMO_TREE_SOURCE_DIR = DASHBOARD_DIR.parent / "tree_risk" / "output"
-DEMO_WEATHER_SOURCE_DIR = (
-    DASHBOARD_DIR.parent / "weather" / "snapshots" / "replay_storm_2024"
-)
-DEMO_REPLAY_TEXT = (
-    "Replay of the 28-29 July 2024 storm, as forecast on 27 July 2024 at 06:00"
-)
+# real weather replays: folder -> (snapshot folder, banner text)
+WEATHER_SNAPSHOTS_DIR = DASHBOARD_DIR.parent / "weather" / "snapshots"
+DEMO_REPLAYS = {
+    "storm_2024": (
+        "replay_storm_2024",
+        "Replay of the 28-29 July 2024 storm, as forecast on 27 July 2024 at 06:00",
+    ),
+    "heatwave_2026": (
+        "replay_heatwave_2026",
+        "Replay of the 27 June to 1 July 2026 heatwave, as forecast on 26 June 2026 at 06:00",
+    ),
+}
+# simulated local storm: forecast run and length
+DEMO_FORECAST_RUN = "2026-07-20T06:00:00+03:00"
+DEMO_FORECAST_HOURS = 72

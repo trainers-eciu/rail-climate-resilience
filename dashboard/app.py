@@ -46,8 +46,46 @@ OSM_LINK = "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{l
 
 
 @st.cache_data
-def cached_data() -> DashboardData:
-    return load_data(config.DATA_DIR)
+def cached_data(folder: str) -> DashboardData:
+    """Input files of one scenario, read once per server, because they never change while it runs"""
+    return load_data(config.DATA_DIR / folder)
+
+
+def forecast_time(data: DashboardData) -> pd.Timestamp:
+    """Forecast run of the alerts, or the first forecast hour when there are no alerts"""
+    if len(data.alerts):
+        return data.alerts["forecast_run"].max()
+    return data.forecast["time"].min()
+
+
+@st.cache_data
+def prepared_tables(folder: str) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
+    """Segments with priority, alerts and place, and the grouped action table"""
+    data = cached_data(folder)
+    stations = stations_from_table(data.stations)
+    prioritised = add_alert_priority(data.alerts, data.segments)
+    segments = data.segments.copy().reset_index(drop=True)
+    segments["priority"] = segment_priority(segments["segment_id"], prioritised)
+    segments["alerts"] = (
+        segments["segment_id"].map(alert_summary(prioritised)).fillna("none")
+    )
+    segments["place"] = segment_places(segments, stations)
+    segments["forest_zone"] = segments["worst_zone"].map(ZONE_TEXT)
+    return segments, alert_table(prioritised, segments, stations)
+
+
+@st.cache_data
+def inspection_table(folder: str) -> pd.DataFrame:
+    data = cached_data(folder)
+    segments, _ = prepared_tables(folder)
+    return inspection_status(
+        segments,
+        data.diagnostic_runs,
+        data.alerts,
+        forecast_time(data),
+        config.DIAGNOSTIC_INTERVAL_DAYS,
+        config.INSPECTION_MARGIN_DAYS,
+    )
 
 
 def alert_summary(prioritised_alerts: pd.DataFrame) -> pd.Series:
@@ -287,8 +325,18 @@ def actions_tab(actions: pd.DataFrame) -> None:
         default=["Act now", "Prepare"],
     )
     selected = actions[actions["Priority"].isin(shown)]
-    st.caption(f"{len(selected)} stretches, most urgent first.")
-    card_grid(selected.to_dict("records"), action_card, "actions")
+    caption = f"{len(selected)} stretches, most urgent first."
+    if len(selected) > config.MAX_ACTION_CARDS:
+        caption += (
+            f" The first {config.MAX_ACTION_CARDS} are shown as cards, all are in the "
+            "table below."
+        )
+    st.caption(caption)
+    card_grid(
+        selected.head(config.MAX_ACTION_CARDS).to_dict("records"),
+        action_card,
+        "actions",
+    )
     with st.expander("All alerts as a table"):
         table = actions.drop(columns=["Lat", "Lon", "first_position", "last_position"])
         st.dataframe(
@@ -307,6 +355,7 @@ def inspection_tab(
     data: DashboardData,
     segments: gpd.GeoDataFrame,
     stations: Stations,
+    status: pd.DataFrame,
     as_of: pd.Timestamp,
 ) -> None:
     st.caption(
@@ -323,14 +372,6 @@ def inspection_tab(
             "days before this forecast, so the list below is not meaningful until the "
             "log is updated."
         )
-    status = inspection_status(
-        segments,
-        data.diagnostic_runs,
-        data.alerts,
-        as_of,
-        config.DIAGNOSTIC_INTERVAL_DAYS,
-        config.INSPECTION_MARGIN_DAYS,
-    )
     items = inspection_items(status, segments, stations)
     if not items:
         st.write("No stretch needs an extra inspection.")
@@ -414,8 +455,11 @@ def about_tab() -> None:
     )
 
 
-def tab_style() -> str:
-    """CSS that makes the tab labels larger and bold, Streamlit has no theme setting for it"""
+def page_style() -> str:
+    """
+    CSS for what the theme cannot set: larger bold tab labels, and on phones a smaller
+    title, tabs and metric values, so the first screen is not only headers.
+    """
     return (
         "<style>"
         '[role="tablist"] {'
@@ -426,20 +470,35 @@ def tab_style() -> str:
         f" font-size: {config.TAB_FONT_SIZE_REM}rem;"
         f" font-weight: {config.TAB_FONT_WEIGHT};"
         " }"
+        f"@media (max-width: {config.NARROW_MAX_WIDTH_PX}px) {{"
+        f" h1 {{ font-size: {config.NARROW_TITLE_SIZE_REM}rem !important; }}"
+        f' [role="tablist"] {{ gap: {config.NARROW_TAB_GAP_REM}rem; }}'
+        f' [data-testid="stTab"] p {{ font-size: {config.NARROW_TAB_FONT_SIZE_REM}rem; }}'
+        ' [data-testid="stMetricValue"] {'
+        f" font-size: {config.NARROW_METRIC_VALUE_SIZE_REM}rem; }}"
+        " }"
         "</style>"
     )
 
 
 def main() -> None:
     st.set_page_config(page_title="Rail climate risk", page_icon="🚆", layout="wide")
-    st.html(tab_style())
-    data = cached_data()
-    stations = stations_from_table(data.stations)
-    as_of = data.forecast["time"].min()
-    if len(data.alerts):
-        as_of = data.alerts["forecast_run"].max()
-
+    st.html(page_style())
     st.title("Rail climate risk")
+    scenario = st.segmented_control(
+        "Scenario",
+        list(config.SCENARIOS),
+        default=next(iter(config.SCENARIOS)),
+        key="scenario",
+        on_change=clear_focus,
+    )
+    if scenario is None:
+        scenario = next(iter(config.SCENARIOS))
+    folder = config.SCENARIOS[scenario]
+    data = cached_data(folder)
+    stations = stations_from_table(data.stations)
+    as_of = forecast_time(data)
+
     st.caption(
         f"Decision-support prototype. Forecast from {as_of.strftime(TIME_FORMAT)} "
         f"({config.TIMEZONE}). Student prototype, not an official product of the railway "
@@ -470,15 +529,7 @@ def main() -> None:
     for note in data.notes:
         st.info(note)
 
-    prioritised = add_alert_priority(data.alerts, data.segments)
-    segments = data.segments.copy().reset_index(drop=True)
-    segments["priority"] = segment_priority(segments["segment_id"], prioritised)
-    segments["alerts"] = (
-        segments["segment_id"].map(alert_summary(prioritised)).fillna("none")
-    )
-    segments["place"] = segment_places(segments, stations)
-    segments["forest_zone"] = segments["worst_zone"].map(ZONE_TEXT)
-    actions = alert_table(prioritised, segments, stations)
+    segments, actions = prepared_tables(folder)
 
     columns = st.columns(config.METRIC_COLUMN_WIDTHS)
     counts = segments["priority"].value_counts()
@@ -500,16 +551,22 @@ def main() -> None:
         key=TABS_KEY,
         on_change="rerun",
     )
-    with overview:
-        overview_tab(data, segments, actions, stations)
-    with actions_view:
-        actions_tab(actions)
-    with inspection:
-        inspection_tab(data, segments, stations, as_of)
-    with forecast:
-        forecast_tab(data, stations, as_of)
-    with about:
-        about_tab()
+    # only the open tab is built, so a tab switch does not redraw the map
+    if overview.open:
+        with overview:
+            overview_tab(data, segments, actions, stations)
+    if actions_view.open:
+        with actions_view:
+            actions_tab(actions)
+    if inspection.open:
+        with inspection:
+            inspection_tab(data, segments, stations, inspection_table(folder), as_of)
+    if forecast.open:
+        with forecast:
+            forecast_tab(data, stations, as_of)
+    if about.open:
+        with about:
+            about_tab()
 
 
 main()
