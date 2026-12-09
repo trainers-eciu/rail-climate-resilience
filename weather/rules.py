@@ -85,7 +85,8 @@ def heat_alerts(hourly: pd.DataFrame, forecast_run: pd.Timestamp) -> list[dict]:
     LHMT official criteria: a day with max air at or above HEAT_DAY_MIN_C is hazardous
     ("karštis"). When HEATWAVE_MIN_DAYS or more such days follow each other, every day of
     that run is severe ("kaitra"). This needs more than 72 h of data, so it uses every
-    fetched day.
+    fetched day. Days before the forecast run's date only count towards a run (so a
+    heatwave already under way stays severe), they get no alert rows themselves.
     """
     days = hourly.groupby(hourly["time"].dt.date)["air_temp_c"].max()
     hot_dates = [
@@ -103,6 +104,8 @@ def heat_alerts(hourly: pd.DataFrame, forecast_run: pd.Timestamp) -> list[dict]:
     for run in runs:
         is_heatwave = len(run) >= config.HEATWAVE_MIN_DAYS
         for date in run:
+            if date < forecast_run.date():
+                continue
             day = hourly[hourly["time"].dt.date == date]
             first_hour = day.loc[
                 day["air_temp_c"] >= config.HEAT_DAY_MIN_C, "time"

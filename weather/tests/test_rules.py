@@ -123,3 +123,12 @@ def test_alerts_spread_to_every_mapped_segment():
         "forecast_run",
         "lead_time_h",
     ]
+
+
+def test_heatwave_already_under_way_stays_severe():
+    hourly = calm_hourly()
+    set_hot_days(hourly, [0, 1, 2])
+    forecast_run = FORECAST_RUN + pd.Timedelta(days=2, hours=8)
+    alerts = rules.point_alerts(hourly, forecast_run, "inland")
+    assert alerts["date"].tolist() == [forecast_run.date()]
+    assert alerts["rule"].tolist() == ["kaitra_3day"]

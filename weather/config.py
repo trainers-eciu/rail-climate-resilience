@@ -55,6 +55,8 @@ HOURLY_VARIABLES = [
 TIMEZONE = "Europe/Vilnius"
 # the 3-day heat rule needs whole days beyond 72 h, so fetch 7 days
 FORECAST_DAYS = 7
+# past days fetched too, only to count hot days in a row for a heatwave already under way
+PAST_DAYS = 2
 # all other rules look at the next 72 h only
 ALERT_WINDOW_H = 72
 REQUEST_TIMEOUT_S = 30

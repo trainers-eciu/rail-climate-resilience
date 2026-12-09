@@ -21,7 +21,8 @@ Demo mode replaces the forecast with a synthetic heatwave, useful when there is 
 
 - **Weather:** [Open-Meteo forecast API](https://open-meteo.com/en/docs) (free, no key),
   hourly `temperature_2m`, `wind_speed_10m`, `wind_gusts_10m`, `precipitation`,
-  `shortwave_radiation`, wind in m/s, 7 forecast days, time zone Europe/Vilnius.
+  `shortwave_radiation`, wind in m/s, 7 forecast days plus the past 2 days (only used to
+  count a heatwave already under way), time zone Europe/Vilnius.
 - **Segments:** `tree_risk/output/segments.geojson` (1 km segments `VK-000` … `VK-376`,
   WGS84). If the file is missing, segment positions are estimated from straight lines
   between the hub stations, scaled to the 376.5 km line length.

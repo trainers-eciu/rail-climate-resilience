@@ -99,7 +99,8 @@ def main() -> None:
     )
 
     points.to_csv(output_dir / "weather_points.csv", index=False)
-    forecast[FORECAST_COLUMNS].to_csv(output_dir / "forecast.csv", index=False)
+    from_today = forecast[forecast["time"] >= forecast_run.normalize()]
+    from_today[FORECAST_COLUMNS].to_csv(output_dir / "forecast.csv", index=False)
     alerts.to_csv(output_dir / "alerts.csv", index=False)
 
     example = points[points["name"] == config.EXAMPLE_POINT_NAME].iloc[0]

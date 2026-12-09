@@ -66,6 +66,7 @@ def fetch_forecast(points: pd.DataFrame) -> pd.DataFrame:
         "hourly": ",".join(config.HOURLY_VARIABLES),
         "wind_speed_unit": "ms",
         "forecast_days": config.FORECAST_DAYS,
+        "past_days": config.PAST_DAYS,
         "timezone": config.TIMEZONE,
         "timeformat": "unixtime",
     }
