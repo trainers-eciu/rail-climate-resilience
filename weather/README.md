@@ -116,9 +116,12 @@ ahead the one from 24 h earlier, 25 to 48 h ahead the one from 48 h earlier, and
 Lead times are therefore on the safe side (never longer than what was really available),
 and accurate to within a day's rounding.
 
-What the event reached ("observed") is judged on the most recent forecast for each hour
-(lead day 0) with the same rules, day by day. This is the short-range model, not station
-measurements.
+What the event reached ("observed") is judged with the same rules, day by day, against
+two references: the model's most recent forecast for each hour (lead day 0, the
+short-range forecast), and the independent ERA5 reanalysis ([Open-Meteo historical
+API](https://open-meteo.com/en/docs/historical-weather-api), about 25 km grid). Neither
+is a station measurement. ERA5 is the fairer check, because it does not come from the
+forecast model.
 
 | Event | Days | Hazards checked |
 |---|---|---|
@@ -135,7 +138,13 @@ Each replay writes to `snapshots/replay_<event>/`:
   observed_value`. `outcome` is `hit` (forecast and observed), `false_alarm` (forecast
   only) or `missed` (observed only). `first_warning_run` is the earliest morning that
   flagged that day, `lead_time_h` its hours to the first hour over the threshold.
-- `chart_lead_times.png`: segment-days by warning time, per hazard.
+- `lead_times_era5.csv`: the same, with ERA5 as the reference.
+- `replay_summary.csv`: hits, misses, false alarms, share of hits warned ≥ 24 h ahead and
+  median lead time, per reference and hazard, counted per segment-day and per
+  point-day. Each forecast point's alerts are copied to about 20 segments, so
+  **point-days** (each forecast counted once) are the numbers to quote.
+- `chart_lead_times.png`: segment-days by warning time, per hazard (short-range
+  reference).
 - `rail_sensitivity.csv`: the event's highest rail temperature and rail alert
   segment-days with the cooler and hotter end of the rail model's ±3°C range and the
   white-coating scenario (`RAIL_MODEL_CASES` in `config.py`). See `CALIBRATION.md`.
