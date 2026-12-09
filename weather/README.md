@@ -15,7 +15,9 @@ uv run pytest weather                 # tests
 ```
 
 Demo mode replaces the forecast with a synthetic heatwave, useful when there is no heat
-(e.g. in winter). Its outputs go to a separate folder and every chart says SIMULATED.
+(e.g. in winter). It always uses the same summer forecast run, 20 July 2026 06:00
+(`DEMO_FORECAST_RUN` in `config.py`), so its outputs are the same on every run. They go to
+a separate folder and every chart says SIMULATED.
 
 ## Inputs
 
@@ -63,8 +65,10 @@ All thresholds are in `config.py`.
 | Rain | ≥ 15 mm in 12 h (`smarkus_lietus_15mm_12h`) | 2 hazardous | LHMT official criteria |
 | Rain | ≥ 50 mm in 12 h (`labai_smarkus_lietus_50mm_12h`) | 3 severe | LHMT official criteria |
 
-- Heat uses all 7 forecast days, because the 3-day rule needs more than 72 h. Rail, wind
-  and rain use the next 72 h only.
+- All alerts cover the next 72 h only, so every `lead_time_h` is at most 72. To count a
+  3-day heatwave, heat also looks at the past 2 days and the days after 72 h: a hot day
+  inside the 72 h that belongs to a 3+ day run is severe ("kaitra"), even if the rest of
+  the run lies outside the window.
 - Rain is summed over the past 12 h (trailing window, it never looks ahead).
 - Coastal points (Kretinga district, Klaipėda district, Klaipėda city) use the 28 m/s
   severe gust threshold, all others 24 m/s.
@@ -83,7 +87,7 @@ All thresholds are in `config.py`.
 Only the charts and `weather_points.csv` are committed. The live `alerts.csv` and
 `forecast.csv` change with every run, so they stay local (see `.gitignore`). For a fixed
 data set, use a snapshot in `snapshots/`: currently
-`snapshots/demo_heatwave_2026-12-09/` (SIMULATED heatwave).
+`snapshots/demo_heatwave_2026-07-20/` (SIMULATED heatwave).
 
 `value` is in °C (heat, rail), m/s (wind) or mm per 12 h (rain). `lead_time_h` is the time
 from `forecast_run` to the first hour that crosses the threshold, never negative. All

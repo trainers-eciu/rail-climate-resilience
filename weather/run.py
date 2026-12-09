@@ -70,6 +70,10 @@ def main() -> None:
     output_dir = config.DEMO_OUTPUT_DIR if arguments.demo else config.OUTPUT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
     forecast_run = pd.Timestamp.now(tz=config.TIMEZONE).floor("s")
+    if arguments.demo:
+        forecast_run = pd.Timestamp(config.DEMO_FORECAST_RUN).tz_convert(
+            config.TIMEZONE
+        )
 
     points, segment_map, segment_source = build_points()
     print(
