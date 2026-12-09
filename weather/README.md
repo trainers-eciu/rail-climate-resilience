@@ -32,8 +32,8 @@ file in its data folder, so copied demo data stays labelled.
   count a heatwave already under way), time zone Europe/Vilnius.
 - **Past forecasts (replay):** [Open-Meteo previous-runs API](https://open-meteo.com/en/docs/previous-runs-api),
   same model and variables. `<variable>_previous_dayN` is the value forecast N × 24 h
-  before that hour. ICON's archive has all five variables, gusts included, up to 4 days
-  back for both replayed events.
+  before that hour. ICON's archive has all five variables, gusts included, for 6 days
+  back for both replayed events, which is what the replay fetches.
 - **Segments:** `tree_risk/output/segments.geojson` (1 km segments `VK-000` … `VK-376`,
   WGS84). If the file is missing, segment positions are estimated from straight lines
   between the hub stations, scaled to the 376.5 km line length.
