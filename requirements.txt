@@ -2,12 +2,22 @@
 #    uv export --no-dev --no-hashes --format requirements-txt -o requirements.txt
 affine==3.0.1
     # via rasterio
+altair==6.4.0
+    # via streamlit
+anyio==4.16.0
+    # via
+    #   starlette
+    #   streamlit
 attrs==26.1.0
     # via
     #   affine
+    #   jsonschema
     #   rasterio
+    #   referencing
 branca==0.8.2
-    # via folium
+    # via
+    #   folium
+    #   streamlit-folium
 certifi==2026.11.20
     # via
     #   pyogrio
@@ -20,6 +30,8 @@ click==8.5.1
     # via
     #   mercantile
     #   rasterio
+    #   streamlit
+    #   uvicorn
 cloudpickle==3.1.3
     # via joblib
 contextily==1.7.1
@@ -29,7 +41,9 @@ contourpy==1.4.0
 cycler==0.12.1
     # via matplotlib
 folium==1.0.0
-    # via rail-climate-resilience
+    # via
+    #   rail-climate-resilience
+    #   streamlit-folium
 fonttools==4.69.1
     # via matplotlib
 geographiclib==2.1
@@ -38,14 +52,27 @@ geopandas==1.2.1
     # via rail-climate-resilience
 geopy==2.5.0
     # via contextily
+h11==0.16.0
+    # via uvicorn
 idna==3.21
-    # via requests
+    # via
+    #   anyio
+    #   requests
+itsdangerous==2.2.0
+    # via streamlit
 jinja2==3.1.6
     # via
+    #   altair
     #   branca
     #   folium
+    #   pydeck
+    #   streamlit-folium
 joblib==1.6.0
     # via contextily
+jsonschema==4.26.0
+    # via altair
+jsonschema-specifications==2025.9.1
+    # via jsonschema
 kiwisolver==1.5.1
     # via matplotlib
 markupsafe==3.0.4
@@ -57,6 +84,8 @@ matplotlib==3.11.2
     #   seaborn
 mercantile==1.2.1
     # via contextily
+narwhals==2.31.0
+    # via altair
 networkx==3.7
     # via rail-climate-resilience
 numpy==2.5.5
@@ -66,26 +95,38 @@ numpy==2.5.5
     #   geopandas
     #   matplotlib
     #   pandas
+    #   pydeck
     #   pyogrio
     #   rail-climate-resilience
     #   rasterio
     #   scipy
     #   seaborn
     #   shapely
+    #   streamlit
 packaging==26.4
     # via
+    #   altair
     #   geopandas
     #   matplotlib
     #   pyogrio
+    #   streamlit
 pandas==3.1.2
     # via
     #   geopandas
     #   rail-climate-resilience
     #   seaborn
+    #   streamlit
 pillow==13.0.0
     # via
     #   contextily
     #   matplotlib
+    #   streamlit
+protobuf==7.37.0
+    # via streamlit
+pyarrow==26.0.1
+    # via streamlit
+pydeck==0.9.3
+    # via streamlit
 pyogrio==0.13.0
     # via
     #   geopandas
@@ -102,15 +143,26 @@ python-dateutil==4.0.0
     # via
     #   matplotlib
     #   pandas
+python-multipart==0.0.34
+    # via streamlit
 rasterio==1.5.2
     # via
     #   contextily
     #   rail-climate-resilience
+referencing==0.37.0
+    # via
+    #   jsonschema
+    #   jsonschema-specifications
 requests==2.34.2
     # via
     #   contextily
     #   folium
     #   rail-climate-resilience
+    #   streamlit
+rpds-py==2026.9.1
+    # via
+    #   jsonschema
+    #   referencing
 scipy==1.18.1
     # via rail-climate-resilience
 seaborn==0.13.2
@@ -119,12 +171,33 @@ shapely==2.2.0
     # via
     #   geopandas
     #   rail-climate-resilience
+starlette==1.10.0
+    # via streamlit
+streamlit==1.68.0
+    # via
+    #   rail-climate-resilience
+    #   streamlit-folium
+streamlit-folium==0.28.1
+    # via rail-climate-resilience
+typing-extensions==4.16.0
+    # via
+    #   altair
+    #   anyio
+    #   referencing
+    #   starlette
+    #   streamlit
 tzdata==2026.6
     # via
     #   pandas
     #   python-dateutil
 urllib3==2.8.0
     # via requests
+uvicorn==0.56.0
+    # via streamlit
+watchdog==7.1.1 ; sys_platform != 'darwin'
+    # via streamlit
+websockets==17.4
+    # via streamlit
 xyzservices==2026.9.1
     # via
     #   contextily
