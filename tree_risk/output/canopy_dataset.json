@@ -1,0 +1,8 @@
+{
+  "dataset": "Meta / WRI High Resolution Canopy Height Maps (global, v1)",
+  "citation": "Tolan et al. (2024), Remote Sensing of Environment 300, 113888",
+  "licence": "CC BY 4.0",
+  "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/{quadkey}.tif",
+  "resolution": "~1 m nominal (1.19 m EPSG:3857 pixel = ~0.67 m on the ground at 55-56 N), resampled to 1 m EPSG:3346 with max",
+  "imagery_years": "Maxar imagery, mostly 2009-2020 (varies by tile)"
+}

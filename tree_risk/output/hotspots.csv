@@ -1,0 +1,21 @@
+rank,segment_id,km_start,km_end,zone,length_m,lat,lon,nearest_station,location,reason,max_tree_height_m,min_tree_dist_m
+1,VK-078,78.565,78.783,3,218.1,54.939824,24.345999,Kaišiadorys,"between Kaišiadorys and Gaižiūnai, near Livintai",reach_wire,20.0,3.0
+2,VK-372,372.108,372.322,2,213.6,55.748239,21.097478,Klaipėda,"between Giruliai and Klaipėda, near Kukuliškiai",reach_wire,25.0,7.6
+3,VK-175,175.111,175.309,3,198.4,55.691355,23.706542,Radviliškis,"between Baisogala and Gimbogala, near Dargužiai",reach_wire,21.0,3.6
+4,VK-323,322.937,323.124,2,187.0,55.956867,21.675709,Plungė,"between Plungė and Šateikiai, near Bučniai",reach_wire,20.0,5.0
+5,VK-371,371.848,372.028,2,179.2,55.750722,21.097234,Klaipėda,"between Giruliai and Klaipėda, near Kukuliškiai",reach_wire,27.0,11.1
+6,VK-174,174.89,175.065,2,175.2,55.689263,23.706572,Radviliškis,"between Baisogala and Gimbogala, near Dargužiai",reach_wire,18.0,3.5
+7,VK-174,174.562,174.715,2,153.4,55.686219,23.706652,Radviliškis,"between Baisogala and Gimbogala, near Dargužiai",reach_wire,22.0,5.7
+8,VK-234,234.235,234.384,3,149.4,55.983157,23.004455,Šiauliai,"between Kužiai and Pavenčiai, near Gaudžiai",reach_wire,24.0,8.7
+9,VK-173,173.003,173.15,3,147.1,55.674601,23.719523,Radviliškis,"between Baisogala and Gimbogala, near Gankiai",reach_wire,16.0,3.0
+10,VK-298,298.401,298.537,3,136.0,55.967622,22.019567,Plungė,"between Lieplaukė and Tarvainiai, near Grumbliai",reach_wire,19.0,3.7
+11,VK-078,78.429,78.555,3,125.7,54.938267,24.346868,Kaišiadorys,"between Kaišiadorys and Gaižiūnai, near Livintai",reach_wire,21.0,3.0
+12,VK-298,298.888,299.009,1,120.5,55.966852,22.012041,Plungė,"between Lieplaukė and Tarvainiai, near Grumbliai",reach_wire,18.0,3.2
+13,VK-372,372.329,372.449,2,119.7,55.74668,21.097628,Klaipėda,"between Giruliai and Klaipėda, near Kukuliškiai",reach_wire,23.0,9.2
+14,VK-258,258.478,258.596,2,118.1,55.991125,22.623635,Telšiai,"between Raudėnai and Tryškiai, near Giriškiai",reach_wire,16.0,4.8
+15,VK-174,174.768,174.885,3,116.3,55.687911,23.706591,Radviliškis,"between Baisogala and Gimbogala, near Dargužiai",reach_wire,19.0,5.4
+16,VK-189,189.35,189.46,3,109.4,55.786055,23.573316,Radviliškis,"between Gimbogala and Radviliškis, near Ilguočiai",reach_wire,21.0,3.1
+17,VK-321,321.912,322.019,3,107.0,55.955494,21.692567,Plungė,"between Plungė and Šateikiai, near Palūščiai",reach_wire,21.0,8.2
+18,VK-257,257.184,257.285,2,100.5,55.991273,22.644442,Telšiai,"between Raudėnai and Tryškiai, near Girkantai",reach_wire,17.0,3.0
+19,VK-259,259.897,259.996,3,99.1,55.992078,22.6011,Telšiai,"between Raudėnai and Tryškiai, near Vainočiai",reach_wire,26.0,9.0
+20,VK-371,371.154,371.251,2,96.4,55.757316,21.096564,Klaipėda,"between Giruliai and Klaipėda, near Kukuliškiai",reach_wire,23.0,8.6
