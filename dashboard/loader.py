@@ -121,7 +121,8 @@ def load_data(data_dir: Path) -> DashboardData:
     """
     Load all input files from data_dir.
 
-    Raises ValueError when a file lacks a contract column. Until the tree-fall layer
+    Raises ValueError when a file lacks a contract column, or when an alert names a
+    segment that is not in segments.geojson (it would otherwise get a wrong priority). Until the tree-fall layer
     delivers reach to the wires, reach to the track stands in for it and a note says so.
     The station positions (hubs.geojson) are optional and only used for place names.
     """
@@ -147,6 +148,12 @@ def load_data(data_dir: Path) -> DashboardData:
 
     alerts = pd.read_csv(data_dir / "alerts.csv")
     check_columns(alerts, "alerts.csv", ALERT_COLUMNS)
+    unknown_ids = sorted(set(alerts["segment_id"]) - set(segments["segment_id"]))
+    if unknown_ids:
+        raise ValueError(
+            "alerts.csv has segment IDs that are not in segments.geojson: "
+            + ", ".join(unknown_ids[:5])
+        )
     alerts["date"] = pd.to_datetime(alerts["date"]).dt.date
     alerts["forecast_run"] = to_local_time(alerts["forecast_run"])
 
