@@ -11,10 +11,17 @@ uv run streamlit run dashboard/app.py
 ```
 
 Run it from the repo root, so Streamlit picks up `.streamlit/config.toml` (brand theme,
-usage statistics switched off). The app reads every file from `dashboard/data/`. If a
-file named `DEMO_DATA` is in that folder, the app shows a DEMO DATA banner. If a file
-named `SIMULATED_WEATHER` is there, it shows a SIMULATED WEATHER banner and marks every
-forecast chart as SIMULATED. With both files, one banner says both.
+usage statistics switched off). The app reads every file from `dashboard/data/`. Marker
+files in that folder label the data with a banner:
+
+| Marker file | Meaning | Banner |
+| --- | --- | --- |
+| `DEMO_DATA` | all files are made up | DEMO DATA |
+| `SIMULATED_WEATHER` | the weather files are simulated | SIMULATED WEATHER, and every forecast chart is marked SIMULATED |
+| `REPLAY` | the weather files are a replay of a past forecast, the file's text names the event | REPLAY with that text |
+| `DEMO_RUN_LOG` | only the diagnostic run log is made up | DEMO DATA for the run log |
+
+With no marker file, the data is shown as real.
 
 The screen has five tabs: an overview with the map and the most urgent actions, all
 actions as cards, the inspection list, the forecast charts per point (the 72 h after the
@@ -50,22 +57,26 @@ on a light grey background.
 
 ## Demo data
 
-`dashboard/data/` holds made-up demo files with the exact shared formats. To regenerate
-them (same seed, same files):
+`dashboard/data/` holds the demo inputs. To fill it again:
 
 ```bash
-uv run python dashboard/make_dummy_data.py
+uv run python dashboard/make_demo_data.py
 ```
 
-Line geometry, forest zones, tree reach to the track, assets and station positions are
-copied from `tree_risk/output/` as stand-in data. Everything else is made up: tree reach
-to the wires, hotspots, the sensitivity table, the weather (a storm near Kaišiadorys, a
-heatwave in the middle of the line, rain near Klaipėda) and the diagnostic run log.
+- **Real data, copied unchanged:** the tree files (`segments.geojson`, `hotspots.csv`,
+  `sensitivity.csv`, `assets.geojson`, `hubs.geojson`) from `tree_risk/output/`, and the
+  weather files (`alerts.csv`, `forecast.csv`, `weather_points.csv`) from the replay of the
+  28-29 July 2024 storm in `weather/snapshots/replay_storm_2024/` (the forecast as it was
+  on 27 July 2024 at 06:00).
+- **Made up:** `diagnostic_runs.csv`, a run every two weeks with the last run on 24 July
+  and the next one planned for 7 August, so the storm falls between two runs.
 
-To use real files, copy them into `dashboard/data/` with the same names and delete
-`DEMO_DATA`. Delete `SIMULATED_WEATHER` too if the weather files are a real forecast,
-and keep it (or copy it in) for simulated weather. No code change is needed. The loader stops with a clear error if a file
-misses a column.
+The script writes the `REPLAY` and `DEMO_RUN_LOG` markers and removes `DEMO_DATA` and
+`SIMULATED_WEATHER`. Run it again after a new tree-fall run.
+
+To use other files, copy them into `dashboard/data/` with the same names and set the
+marker files to match (see [Run](#run)). No code change is needed. The loader stops with
+a clear error if a file misses a column.
 
 ## Input files
 

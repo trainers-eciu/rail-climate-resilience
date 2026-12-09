@@ -460,6 +460,13 @@ def main() -> None:
             "**SIMULATED WEATHER.** The forecast, alerts and charts come from simulated "
             "weather, not a real forecast."
         )
+    if data.replay_text:
+        st.info(
+            f"**REPLAY.** {data.replay_text}. The tree risk and the weather forecast are "
+            "real data: open data and an archived forecast, not today's weather."
+        )
+    if data.is_demo_run_log:
+        st.warning("**DEMO DATA:** the diagnostic run log (Inspection tab) is made up.")
     for note in data.notes:
         st.info(note)
 

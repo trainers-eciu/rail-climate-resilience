@@ -9,6 +9,11 @@ DATA_DIR = DASHBOARD_DIR / "data"
 DEMO_MARKER_FILE = "DEMO_DATA"
 # a file with this name in DATA_DIR marks the weather files as simulated, not a forecast
 SIMULATED_WEATHER_MARKER_FILE = "SIMULATED_WEATHER"
+# a file with this name marks the weather files as a replay of a past forecast, its text
+# names the event and is shown in the banner
+REPLAY_MARKER_FILE = "REPLAY"
+# a file with this name marks only the diagnostic run log as made up
+DEMO_RUN_LOG_MARKER_FILE = "DEMO_RUN_LOG"
 
 SEGMENT_ID_FORMAT = "VK-{:03d}"
 TIMEZONE = "Europe/Vilnius"
@@ -114,11 +119,11 @@ CHART_COLOURS = {
     "assumption": BRAND_DARK_CHERRY,
 }
 
-# demo data: fixed seed and forecast time, so every run writes the same files
-DEMO_SEED = 42
-DEMO_FORECAST_RUN = "2026-07-20T06:00:00+03:00"
-DEMO_FORECAST_HOURS = 72
-# spacing of the demo forecast points along the line
-DEMO_POINT_SPACING_KM = 20
-# stand-in geometry and places, copied once from the tree-fall layer output
-DEMO_SOURCE_DIR = DASHBOARD_DIR.parent / "tree_risk" / "output"
+# demo data: real tree-fall output and a real weather replay, plus a made-up run log
+DEMO_TREE_SOURCE_DIR = DASHBOARD_DIR.parent / "tree_risk" / "output"
+DEMO_WEATHER_SOURCE_DIR = (
+    DASHBOARD_DIR.parent / "weather" / "snapshots" / "replay_storm_2024"
+)
+DEMO_REPLAY_TEXT = (
+    "Replay of the 28-29 July 2024 storm, as forecast on 27 July 2024 at 06:00"
+)
