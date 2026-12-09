@@ -95,10 +95,10 @@ RAIN_SEVERE_MM = 50.0
 
 # --- demo mode (SIMULATED heatwave) ---
 
-# daily max air temperature of the synthetic heatwave, one value per day
 # fixed forecast run of demo mode, a summer morning (same as the dashboard's demo data),
 # so demo outputs look plausible and are the same on every run
 DEMO_FORECAST_RUN = "2026-07-20T06:00:00+03:00"
+# daily max air temperature of the synthetic heatwave, one value per day
 DEMO_DAILY_MAX_AIR_C = [28.0, 31.0, 36.0, 33.0, 32.0, 27.0, 25.0]
 DEMO_NIGHT_MIN_AIR_C = 18.0
 # coastal points are cooler by this much in the synthetic heatwave
@@ -108,6 +108,10 @@ DEMO_WIND_MS = 3.0
 DEMO_GUST_MS = 6.0
 DEMO_SUNRISE_H = 5
 DEMO_SUNSET_H = 21
+
+# empty file written next to demo outputs: the dashboard labels the weather SIMULATED
+# when it finds this file in its data folder
+SIMULATED_WEATHER_MARKER_FILE = "SIMULATED_WEATHER"
 
 # --- charts ---
 

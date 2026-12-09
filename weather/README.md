@@ -17,7 +17,9 @@ uv run pytest weather                 # tests
 Demo mode replaces the forecast with a synthetic heatwave, useful when there is no heat
 (e.g. in winter). It always uses the same summer forecast run, 20 July 2026 06:00
 (`DEMO_FORECAST_RUN` in `config.py`), so its outputs are the same on every run. They go to
-a separate folder and every chart says SIMULATED.
+a separate folder, every chart says SIMULATED, and an empty `SIMULATED_WEATHER` file is
+written next to them: the dashboard shows a SIMULATED WEATHER banner when it finds that
+file in its data folder, so copied demo data stays labelled.
 
 ## Inputs
 

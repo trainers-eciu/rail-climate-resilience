@@ -9,5 +9,7 @@ synthetic heatwave from a fixed forecast run on 20 July 2026 06:00 (daily max ai
   rail temperature ≥ 50°C (team assumption) on 343 segments on 22 July. All alerts lie
   within 72 h of the run (lead times 31 to 55 h).
 - `forecast.csv`, `weather_points.csv`, charts: same layout as the live outputs.
+- `SIMULATED_WEATHER`: empty marker file. Copy it along with the CSVs, so the dashboard
+  labels the weather as SIMULATED.
 
 This snapshot will be replaced by a replay of a real event.

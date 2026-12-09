@@ -82,6 +82,7 @@ def main() -> None:
 
     if arguments.demo:
         print("DEMO MODE: weather is SIMULATED, not a forecast")
+        (output_dir / config.SIMULATED_WEATHER_MARKER_FILE).touch()
         forecast = simulated_forecast(points, forecast_run)
     else:
         forecast = sources.fetch_forecast(points)
