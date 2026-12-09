@@ -24,7 +24,7 @@ Marker files in a scenario folder label its data with a banner:
 | `DEMO_DATA` | all files are made up | DEMO DATA |
 | `SIMULATED_WEATHER` | the weather files are simulated | SIMULATED WEATHER, and every forecast chart is marked SIMULATED |
 | `REPLAY` | the weather files are a replay of a past forecast, the file's text names the event | REPLAY with that text |
-| `DEMO_RUN_LOG` | only the diagnostic run log is made up | DEMO DATA for the run log |
+| `DEMO_RUN_LOG` | only the diagnostic run log is made up | DEMO DATA at the top of the Inspection tab, the only tab that uses the run log |
 
 With no marker file, the data is shown as real.
 

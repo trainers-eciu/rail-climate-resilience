@@ -358,6 +358,10 @@ def inspection_tab(
     status: pd.DataFrame,
     as_of: pd.Timestamp,
 ) -> None:
+    if data.is_demo_run_log:
+        st.warning(
+            "**DEMO DATA:** the diagnostic run log is made up, so this list is an example."
+        )
     st.caption(
         f"The diagnostic train runs about every {config.DIAGNOSTIC_INTERVAL_DAYS} days "
         "(stated assumption). A stretch is listed when bad weather hits it after its last "
@@ -524,8 +528,6 @@ def main() -> None:
             f"**REPLAY.** {data.replay_text}. The tree risk and the weather forecast are "
             "real data: open data and an archived forecast, not today's weather."
         )
-    if data.is_demo_run_log:
-        st.warning("**DEMO DATA:** the diagnostic run log (Inspection tab) is made up.")
     for note in data.notes:
         st.info(note)
 
