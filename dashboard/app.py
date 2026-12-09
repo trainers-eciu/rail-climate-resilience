@@ -418,12 +418,17 @@ def main() -> None:
         f"({config.TIMEZONE}). Student prototype, not an official product of the railway "
         "operator."
     )
-    if data.is_demo:
+    if data.is_demo and data.is_simulated_weather:
+        st.warning(
+            "**DEMO DATA, SIMULATED WEATHER.** Everything on this screen is made up for "
+            "testing, not a real forecast or measurement."
+        )
+    elif data.is_demo:
         st.warning(
             "**DEMO DATA.** Everything on this screen is made up for testing, "
             "not a real forecast or measurement."
         )
-    if data.is_simulated_weather:
+    elif data.is_simulated_weather:
         st.warning(
             "**SIMULATED WEATHER.** The forecast, alerts and charts come from simulated "
             "weather, not a real forecast."

@@ -14,7 +14,7 @@ Run it from the repo root, so Streamlit picks up `.streamlit/config.toml` (brand
 usage statistics switched off). The app reads every file from `dashboard/data/`. If a
 file named `DEMO_DATA` is in that folder, the app shows a DEMO DATA banner. If a file
 named `SIMULATED_WEATHER` is there, it shows a SIMULATED WEATHER banner and marks every
-forecast chart as SIMULATED.
+forecast chart as SIMULATED. With both files, one banner says both.
 
 The screen has five tabs: an overview with the map and the most urgent actions, all
 actions as cards, the inspection list, the forecast charts per point (the 72 h after the
