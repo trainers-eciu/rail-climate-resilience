@@ -103,6 +103,7 @@ class DashboardData:
     diagnostic_runs: pd.DataFrame
     stations: pd.DataFrame | None
     is_demo: bool
+    is_simulated_weather: bool
     notes: list[str] = field(default_factory=list)
 
 
@@ -182,5 +183,6 @@ def load_data(data_dir: Path) -> DashboardData:
         diagnostic_runs=diagnostic_runs,
         stations=stations,
         is_demo=(data_dir / config.DEMO_MARKER_FILE).exists(),
+        is_simulated_weather=(data_dir / config.SIMULATED_WEATHER_MARKER_FILE).exists(),
         notes=notes,
     )

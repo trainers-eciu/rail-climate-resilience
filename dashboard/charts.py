@@ -35,7 +35,16 @@ def add_threshold(
     )
 
 
-def temperature_chart(forecast: pd.DataFrame) -> go.Figure:
+def forecast_window(
+    forecast: pd.DataFrame, forecast_run: pd.Timestamp, hours: int
+) -> pd.DataFrame:
+    """Rows from the forecast run's hour up to `hours` later, so every point shows the same span"""
+    start = forecast_run.floor("h")
+    end = start + pd.Timedelta(hours=hours)
+    return forecast[(forecast["time"] >= start) & (forecast["time"] < end)]
+
+
+def temperature_chart(forecast: pd.DataFrame, title_prefix: str = "") -> go.Figure:
     colours = config.CHART_COLOURS
     fig = go.Figure()
     fig.add_scatter(
@@ -60,10 +69,12 @@ def temperature_chart(forecast: pd.DataFrame) -> go.Figure:
         colours["assumption"],
         "dot",
     )
-    return base_layout(fig, "Air and rail temperature", "°C")
+    return base_layout(fig, f"{title_prefix}Air and rail temperature", "°C")
 
 
-def gust_chart(forecast: pd.DataFrame, severe_gust_ms: float) -> go.Figure:
+def gust_chart(
+    forecast: pd.DataFrame, severe_gust_ms: float, title_prefix: str = ""
+) -> go.Figure:
     colours = config.CHART_COLOURS
     fig = go.Figure()
     fig.add_scatter(
@@ -76,10 +87,10 @@ def gust_chart(forecast: pd.DataFrame, severe_gust_ms: float) -> go.Figure:
         fig, config.GUST_HAZARDOUS_MS, "Hazardous (LHMT)", colours["threshold"], "dash"
     )
     add_threshold(fig, severe_gust_ms, "Severe (LHMT)", colours["rail"], "dash")
-    return base_layout(fig, "Wind gusts", "m/s")
+    return base_layout(fig, f"{title_prefix}Wind gusts", "m/s")
 
 
-def rain_chart(forecast: pd.DataFrame) -> go.Figure:
+def rain_chart(forecast: pd.DataFrame, title_prefix: str = "") -> go.Figure:
     colours = config.CHART_COLOURS
     rain_12h = forecast["precip_mm"].rolling(RAIN_WINDOW_H, min_periods=1).sum()
     fig = go.Figure()
@@ -102,4 +113,4 @@ def rain_chart(forecast: pd.DataFrame) -> go.Figure:
         colours["threshold"],
         "dash",
     )
-    return base_layout(fig, "Rain", "mm")
+    return base_layout(fig, f"{title_prefix}Rain", "mm")

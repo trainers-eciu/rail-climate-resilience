@@ -16,6 +16,21 @@ def runs_covering(runs: pd.DataFrame, km: float, status: str) -> pd.DataFrame:
     return runs[covers & (runs["status"] == status)]
 
 
+def run_log_is_out_of_date(
+    runs: pd.DataFrame, as_of: pd.Timestamp, interval_days: int
+) -> bool:
+    """
+    True when the latest run in the log starts more than interval_days before as_of.
+
+    A log that ends long before the forecast cannot show which segments were checked
+    after the weather, so the inspection list would be empty for the wrong reason.
+    """
+    if len(runs) == 0:
+        return True
+    latest_start = runs["start_time"].max()
+    return latest_start < as_of - pd.Timedelta(days=interval_days)
+
+
 def inspection_status(
     segments: pd.DataFrame,
     runs: pd.DataFrame,

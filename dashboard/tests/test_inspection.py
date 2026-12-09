@@ -2,7 +2,7 @@ import datetime as dt
 
 import pandas as pd
 
-from inspection import inspection_status
+from inspection import inspection_status, run_log_is_out_of_date
 
 TZ = "Europe/Vilnius"
 AS_OF = pd.Timestamp("2026-07-20T06:00", tz=TZ)
@@ -53,3 +53,17 @@ def test_without_planned_run_next_run_is_last_run_plus_interval():
     result = status(make_runs(None), make_alerts(dt.date(2026, 7, 21)))
     assert result["next_run"].iloc[0] == pd.Timestamp("2026-07-28T16:00", tz=TZ)
     assert result["inspect"].iloc[0]
+
+
+def test_run_log_close_to_forecast_is_up_to_date():
+    assert not run_log_is_out_of_date(make_runs(None), AS_OF, interval_days=14)
+
+
+def test_run_log_ending_long_before_forecast_is_out_of_date():
+    december = pd.Timestamp("2026-12-09T20:00", tz=TZ)
+    assert run_log_is_out_of_date(make_runs("2026-07-28T08:00"), december, 14)
+
+
+def test_empty_run_log_is_out_of_date():
+    empty = make_runs(None).iloc[0:0]
+    assert run_log_is_out_of_date(empty, AS_OF, interval_days=14)

@@ -370,6 +370,9 @@ def main() -> None:
     (out / config.DEMO_MARKER_FILE).write_text(
         "All files in this folder are made-up demo data. Delete this file when using real data.\n"
     )
+    (out / config.SIMULATED_WEATHER_MARKER_FILE).write_text(
+        "The weather files in this folder are simulated. Delete this file when using a real forecast.\n"
+    )
     print(f"Demo data written to {out}")
 
 

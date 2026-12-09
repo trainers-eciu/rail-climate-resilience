@@ -12,10 +12,13 @@ uv run streamlit run dashboard/app.py
 
 Run it from the repo root, so Streamlit picks up `.streamlit/config.toml` (brand theme,
 usage statistics switched off). The app reads every file from `dashboard/data/`. If a
-file named `DEMO_DATA` is in that folder, the app shows a DEMO DATA banner.
+file named `DEMO_DATA` is in that folder, the app shows a DEMO DATA banner. If a file
+named `SIMULATED_WEATHER` is there, it shows a SIMULATED WEATHER banner and marks every
+forecast chart as SIMULATED.
 
 The screen has five tabs: an overview with the map and the most urgent actions, all
-actions as cards, the inspection list, the forecast charts per point, and how it works.
+actions as cards, the inspection list, the forecast charts per point (the 72 h after the
+forecast run, even when `forecast.csv` covers more), and how it works.
 Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
 Radviliškis"). Internal segment IDs appear only as small "Ref" text.
 
@@ -60,7 +63,8 @@ to the wires, hotspots, the sensitivity table, the weather (a storm near Kaišia
 heatwave in the middle of the line, rain near Klaipėda) and the diagnostic run log.
 
 To use real files, copy them into `dashboard/data/` with the same names and delete
-`DEMO_DATA`. No code change is needed. The loader stops with a clear error if a file
+`DEMO_DATA`. Delete `SIMULATED_WEATHER` too if the weather files are a real forecast,
+and keep it (or copy it in) for simulated weather. No code change is needed. The loader stops with a clear error if a file
 misses a column.
 
 ## Input files
@@ -83,6 +87,8 @@ instead and the app says so.
 `diagnostic_runs.csv` is a log of diagnostic train runs. A run covers a segment when its
 km range contains the segment midpoint, so a run stopped partway covers only part of the
 line. Times are local (Europe/Vilnius).
+If the log has no run in the 14 days before the forecast, the inspection tab warns that
+its list is not meaningful until the log is updated.
 
 ## Priority rule
 

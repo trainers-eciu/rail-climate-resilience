@@ -7,6 +7,8 @@ DASHBOARD_DIR = Path(__file__).parent
 DATA_DIR = DASHBOARD_DIR / "data"
 # a file with this name in DATA_DIR marks the data as made up
 DEMO_MARKER_FILE = "DEMO_DATA"
+# a file with this name in DATA_DIR marks the weather files as simulated, not a forecast
+SIMULATED_WEATHER_MARKER_FILE = "SIMULATED_WEATHER"
 
 SEGMENT_ID_FORMAT = "VK-{:03d}"
 TIMEZONE = "Europe/Vilnius"
@@ -30,6 +32,9 @@ RAIL_SPEED_LIMIT_C = 50.0
 DIAGNOSTIC_INTERVAL_DAYS = 14
 # a hit segment needs its own inspection if the next run is more than this after the event
 INSPECTION_MARGIN_DAYS = 2
+
+# hours of forecast shown in the charts, counted from the forecast run
+FORECAST_WINDOW_H = 72
 
 # brand palette
 BRAND_RED = "#F8423A"

@@ -8,8 +8,8 @@ import streamlit as st
 from streamlit_folium import st_folium
 
 import config
-from charts import gust_chart, rain_chart, temperature_chart
-from inspection import inspection_status
+from charts import forecast_window, gust_chart, rain_chart, temperature_chart
+from inspection import inspection_status, run_log_is_out_of_date
 from loader import DashboardData, load_data
 from map_view import LAYER_EXPLANATIONS, risk_map
 from places import (
@@ -305,6 +305,14 @@ def inspection_tab(
         f"run and the next run is more than {config.INSPECTION_MARGIN_DAYS} days after "
         "the event."
     )
+    if run_log_is_out_of_date(
+        data.diagnostic_runs, as_of, config.DIAGNOSTIC_INTERVAL_DAYS
+    ):
+        st.warning(
+            f"The diagnostic run log has no run in the {config.DIAGNOSTIC_INTERVAL_DAYS} "
+            "days before this forecast, so the list below is not meaningful until the "
+            "log is updated."
+        )
     status = inspection_status(
         segments,
         data.diagnostic_runs,
@@ -326,7 +334,7 @@ def inspection_tab(
         )
 
 
-def forecast_tab(data: DashboardData, stations: Stations) -> None:
+def forecast_tab(data: DashboardData, stations: Stations, as_of: pd.Timestamp) -> None:
     points = data.weather_points
     labels = {}
     for row in points.to_dict("records"):
@@ -346,17 +354,24 @@ def forecast_tab(data: DashboardData, stations: Stations) -> None:
         )
     )
     point = points[points["point_id"] == selected].iloc[0]
-    forecast = data.forecast[data.forecast["point_id"] == selected]
+    point_forecast = data.forecast[data.forecast["point_id"] == selected]
+    forecast = forecast_window(point_forecast, as_of, config.FORECAST_WINDOW_H)
     severe_gust_ms = config.GUST_SEVERE_INLAND_MS
     if point["area"] == "coastal":
         severe_gust_ms = config.GUST_SEVERE_COASTAL_MS
 
+    title_prefix = ""
+    if data.is_simulated_weather:
+        title_prefix = "SIMULATED: "
+
     plot_config = {"displaylogo": False}
     left, right = st.columns(2)
-    left.plotly_chart(temperature_chart(forecast), config=plot_config)
-    right.plotly_chart(gust_chart(forecast, severe_gust_ms), config=plot_config)
+    left.plotly_chart(temperature_chart(forecast, title_prefix), config=plot_config)
+    right.plotly_chart(
+        gust_chart(forecast, severe_gust_ms, title_prefix), config=plot_config
+    )
     if forecast["precip_mm"].sum() > 0:
-        st.plotly_chart(rain_chart(forecast), config=plot_config)
+        st.plotly_chart(rain_chart(forecast, title_prefix), config=plot_config)
     else:
         st.caption("No rain in the forecast at this point.")
     st.caption("Rail temperature is a model estimate, not a measurement.")
@@ -408,6 +423,11 @@ def main() -> None:
             "**DEMO DATA.** Everything on this screen is made up for testing, "
             "not a real forecast or measurement."
         )
+    if data.is_simulated_weather:
+        st.warning(
+            "**SIMULATED WEATHER.** The forecast, alerts and charts come from simulated "
+            "weather, not a real forecast."
+        )
     for note in data.notes:
         st.info(note)
 
@@ -446,7 +466,7 @@ def main() -> None:
     with inspection:
         inspection_tab(data, segments, stations, as_of)
     with forecast:
-        forecast_tab(data, stations)
+        forecast_tab(data, stations, as_of)
     with about:
         about_tab()
 
