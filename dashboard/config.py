@@ -83,7 +83,7 @@ LAYER_DASH = "8 6"
 # calm basemap first, OpenStreetMap as a switchable alternative
 BASEMAPS = {
     "Light grey map": "Esri.WorldGrayCanvas",
-    "Colourful map (OpenStreetMap)": "OpenStreetMap",
+    "Colourful map": "OpenStreetMap",
 }
 MAP_HEIGHT_PX = 550
 # zoom level when a problem stretch is shown on the map
