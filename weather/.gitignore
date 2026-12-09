@@ -1,0 +1,4 @@
+# live outputs change with every forecast run: keep only the charts and the point list
+output/*
+!output/chart_*.png
+!output/weather_points.csv
