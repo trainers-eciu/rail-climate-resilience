@@ -222,6 +222,30 @@ def run_forecast(simulated: bool) -> None:
     print("charts: " + ", ".join(path.name for path in chart_paths))
 
 
+def observed_segment_alerts(
+    hourly: pd.DataFrame,
+    points: pd.DataFrame,
+    segment_map: pd.DataFrame,
+    days: list,
+) -> pd.DataFrame:
+    """
+    Alerts an event reached, per segment, judged on `hourly` weather (any source).
+
+    `hourly` holds point_id, time and the weather columns. The forecast_run column of the
+    result is unused (set to the last event day).
+    """
+    point_tables = []
+    for point in points.itertuples():
+        point_hourly = with_rail_temp(hourly[hourly["point_id"] == point.point_id])
+        table = replay.observed_alerts(point_hourly, days, str(point.area))
+        table.insert(0, "point_id", str(point.point_id))
+        point_tables.append(table)
+    last_day = pd.Timestamp(days[-1]).tz_localize(config.TIMEZONE)
+    return rules.alerts_per_segment(
+        pd.concat(point_tables, ignore_index=True), segment_map, last_day
+    )
+
+
 def run_replay(event_name: str) -> None:
     """
     Replay a real past event from archived forecasts.
@@ -264,18 +288,22 @@ def run_replay(event_name: str) -> None:
         alert_tables.append(segment_alerts(forecast, points, segment_map, morning))
     forecast_alerts = pd.concat(alert_tables, ignore_index=True)
 
-    observed_tables = []
-    for point in points.itertuples():
-        latest = archive[
-            (archive["point_id"] == point.point_id) & (archive["lead_day"] == 0)
-        ]
-        table = replay.observed_alerts(with_rail_temp(latest), days, str(point.area))
-        table.insert(0, "point_id", str(point.point_id))
-        observed_tables.append(table)
-    observed = rules.alerts_per_segment(
-        pd.concat(observed_tables, ignore_index=True), segment_map, mornings[-1]
-    )
+    latest = archive[archive["lead_day"] == 0]
+    observed = observed_segment_alerts(latest, points, segment_map, days)
     lead_times = replay.lead_time_table(forecast_alerts, observed, days, event.hazards)
+
+    reanalysis = sources.fetch_reanalysis(points, str(first_date), str(last_date))
+    observed_era5 = observed_segment_alerts(reanalysis, points, segment_map, days)
+    lead_times_era5 = replay.lead_time_table(
+        forecast_alerts, observed_era5, days, event.hazards
+    )
+    summary = pd.concat(
+        [
+            replay.outcome_summary(lead_times, "short-range forecast (ICON)"),
+            replay.outcome_summary(lead_times_era5, "ERA5 reanalysis"),
+        ],
+        ignore_index=True,
+    )
 
     peak = replay.peak_day(observed, days)
     snapshot_run = (
@@ -304,19 +332,14 @@ def run_replay(event_name: str) -> None:
     lead_times.to_csv(output_dir / "lead_times.csv", index=False)
     sensitivity = rail_sensitivity(archive, points, segment_map, days)
     sensitivity.to_csv(output_dir / "rail_sensitivity.csv", index=False)
+    lead_times_era5.to_csv(output_dir / "lead_times_era5.csv", index=False)
+    summary.to_csv(output_dir / "replay_summary.csv", index=False)
     lead_chart = output_dir / "chart_lead_times.png"
     charts.lead_time_chart(lead_times, event.title, lead_chart)
 
     print(f"peak day {peak}, snapshot = forecast of {snapshot_run.isoformat()}")
-    print("outcome per hazard (segment-days):")
-    print(lead_times.groupby(["hazard", "outcome"]).size().to_string())
-    hits = lead_times[lead_times["outcome"] == "hit"]
-    if len(hits) > 0:
-        early_share = (hits["lead_time_h"] >= 24).mean()
-        print(
-            f"hits warned at least 24 h ahead: {early_share:.0%}, "
-            f"median lead time {hits['lead_time_h'].median():.0f} h"
-        )
+    print("outcomes (hits warned >= 24 h ahead as a share):")
+    print(summary.to_string(index=False))
     print("rail model sensitivity (most recent forecast, estimate):")
     print(sensitivity.to_string(index=False))
     print(f"written to {output_dir}")

@@ -136,3 +136,49 @@ def lead_time_table(
     table["forecast_level"] = table["forecast_level"].astype("Int64")
     table["observed_level"] = table["observed_level"].astype("Int64")
     return table[LEAD_TIME_COLUMNS].sort_values(keys).reset_index(drop=True)
+
+
+SUMMARY_COLUMNS = [
+    "observed_source",
+    "hazard",
+    "counted_as",
+    "hits",
+    "missed",
+    "false_alarms",
+    "hits_warned_24h_share",
+    "median_lead_time_h",
+]
+
+
+def outcome_summary(lead_times: pd.DataFrame, observed_source: str) -> pd.DataFrame:
+    """
+    Hits, misses and false alarms per hazard, counted per segment-day and per point-day.
+
+    Every segment takes its forecast point's alerts, so about 20 segment-days share one
+    forecast. Point-days count each forecast once. The lead-time columns use the hits.
+    """
+    point_days = lead_times.drop_duplicates(["point_id", "hazard", "date", "outcome"])
+    rows = []
+    for counted_as, table in [("segment-days", lead_times), ("point-days", point_days)]:
+        for hazard, rows_of_hazard in table.groupby("hazard"):
+            hits = rows_of_hazard[rows_of_hazard["outcome"] == "hit"]
+            early_share = None
+            median_lead = None
+            if len(hits) > 0:
+                early_share = round(float((hits["lead_time_h"] >= 24).mean()), 2)
+                median_lead = float(hits["lead_time_h"].median())
+            rows.append(
+                {
+                    "observed_source": observed_source,
+                    "hazard": hazard,
+                    "counted_as": counted_as,
+                    "hits": len(hits),
+                    "missed": int((rows_of_hazard["outcome"] == "missed").sum()),
+                    "false_alarms": int(
+                        (rows_of_hazard["outcome"] == "false_alarm").sum()
+                    ),
+                    "hits_warned_24h_share": early_share,
+                    "median_lead_time_h": median_lead,
+                }
+            )
+    return pd.DataFrame(rows, columns=SUMMARY_COLUMNS)

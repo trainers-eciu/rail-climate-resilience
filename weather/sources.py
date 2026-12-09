@@ -156,3 +156,47 @@ def archive_name(variable: str, lead_day: int) -> str:
     if lead_day == 0:
         return variable
     return f"{variable}_previous_day{lead_day}"
+
+
+def fetch_reanalysis(
+    points: pd.DataFrame, first_date: str, last_date: str
+) -> pd.DataFrame:
+    """
+    ERA5 reanalysis for all points, from Open-Meteo's historical weather API.
+
+    Returns one row per point and hour with point_id, time (Europe/Vilnius) and the
+    columns in OPEN_METEO_TO_COLUMN. Used as an independent "observed" in the replay.
+    """
+    tables = []
+    for point in points.itertuples():
+        params = {
+            "latitude": f"{point.lat:.4f}",
+            "longitude": f"{point.lon:.4f}",
+            "hourly": ",".join(config.HOURLY_VARIABLES),
+            "wind_speed_unit": "ms",
+            "start_date": first_date,
+            "end_date": last_date,
+            "timezone": config.TIMEZONE,
+            "timeformat": "unixtime",
+            "models": config.REANALYSIS_MODEL,
+        }
+        response = requests.get(
+            config.OPEN_METEO_REANALYSIS_URL,
+            params=params,
+            timeout=config.REPLAY_REQUEST_TIMEOUT_S,
+        )
+        response.raise_for_status()
+        hourly = response.json()["hourly"]
+        table = pd.DataFrame(
+            {column: hourly[name] for name, column in OPEN_METEO_TO_COLUMN.items()}
+        )
+        table.insert(
+            0,
+            "time",
+            pd.to_datetime(hourly["time"], unit="s", utc=True).tz_convert(
+                config.TIMEZONE
+            ),
+        )
+        table.insert(0, "point_id", str(point.point_id))
+        tables.append(table.dropna())
+    return pd.concat(tables, ignore_index=True)

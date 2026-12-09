@@ -72,6 +72,10 @@ OPEN_METEO_PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/fore
 # oldest forecast fetched from the archive, in days before the forecast hour (days 1 to 3
 # cover the 72 h window, later days only help count a 3-day heatwave)
 REPLAY_MAX_LEAD_DAYS = 6
+# independent check of what an event reached: ERA5 reanalysis (European weather service,
+# hourly, about 25 km grid), a different source than the forecast model
+OPEN_METEO_REANALYSIS_URL = "https://archive-api.open-meteo.com/v1/archive"
+REANALYSIS_MODEL = "era5"
 # the archive answers slowly, so it gets a longer timeout and one request per point
 REPLAY_REQUEST_TIMEOUT_S = 120
 # local hour of each replayed forecast morning

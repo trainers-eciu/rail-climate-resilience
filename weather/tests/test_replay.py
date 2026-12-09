@@ -141,3 +141,22 @@ def test_lead_time_table_finds_hits_false_alarms_and_misses():
     assert hit["lead_time_h"] == 57.0
     assert hit["forecast_level"] == 3
     assert "wind" not in set(table["hazard"])
+
+
+def test_outcome_summary_counts_each_forecast_point_once_per_day():
+    day = dt.date(2024, 7, 29)
+    lead_times = pd.DataFrame(
+        {
+            "segment_id": ["VK-000", "VK-001", "VK-002", "VK-003"],
+            "point_id": ["WP-01", "WP-01", "WP-01", "WP-02"],
+            "hazard": ["wind", "wind", "wind", "wind"],
+            "date": [day, day, day, day],
+            "outcome": ["hit", "hit", "hit", "missed"],
+            "lead_time_h": [42.0, 42.0, 42.0, None],
+        }
+    )
+    summary = replay.outcome_summary(lead_times, "test").set_index("counted_as")
+    assert summary.loc["segment-days", "hits"] == 3
+    assert summary.loc["point-days", "hits"] == 1
+    assert summary.loc["point-days", "missed"] == 1
+    assert summary.loc["point-days", "hits_warned_24h_share"] == 1.0
