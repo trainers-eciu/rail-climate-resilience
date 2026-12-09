@@ -88,6 +88,7 @@ DIAGNOSTIC_RUN_COLUMNS = [
     "km_start",
     "km_end",
 ]
+STATION_COLUMNS = ["station", "km"]
 
 
 @dataclass
@@ -100,6 +101,7 @@ class DashboardData:
     forecast: pd.DataFrame
     weather_points: pd.DataFrame
     diagnostic_runs: pd.DataFrame
+    stations: pd.DataFrame | None
     is_demo: bool
     notes: list[str] = field(default_factory=list)
 
@@ -120,6 +122,7 @@ def load_data(data_dir: Path) -> DashboardData:
 
     Raises ValueError when a file lacks a contract column. Until the tree-fall layer
     delivers reach to the wires, reach to the track stands in for it and a note says so.
+    The station positions (hubs.geojson) are optional and only used for place names.
     """
     notes = []
 
@@ -158,6 +161,16 @@ def load_data(data_dir: Path) -> DashboardData:
     diagnostic_runs["start_time"] = to_local_time(diagnostic_runs["start_time"])
     diagnostic_runs["end_time"] = to_local_time(diagnostic_runs["end_time"])
 
+    stations = None
+    stations_file = data_dir / "hubs.geojson"
+    if stations_file.exists():
+        stations = pd.DataFrame(gpd.read_file(stations_file).drop(columns="geometry"))
+        check_columns(stations, "hubs.geojson", STATION_COLUMNS)
+    else:
+        notes.append(
+            "Station positions (hubs.geojson) are missing, places use the nearest station."
+        )
+
     return DashboardData(
         segments=segments,
         hotspots=hotspots,
@@ -167,6 +180,7 @@ def load_data(data_dir: Path) -> DashboardData:
         forecast=forecast,
         weather_points=weather_points,
         diagnostic_runs=diagnostic_runs,
+        stations=stations,
         is_demo=(data_dir / config.DEMO_MARKER_FILE).exists(),
         notes=notes,
     )

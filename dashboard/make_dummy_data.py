@@ -2,8 +2,8 @@
 Write made-up input files for the dashboard into dashboard/data.
 
 The files follow the shared file formats exactly, so real files can replace them without
-code changes. Line geometry, forest zones, track reach and assets are copied from the
-tree-fall layer output as stand-in data. Tree reach to the wires, hotspots, the
+code changes. Line geometry, forest zones, track reach, assets and station positions are
+copied from the tree-fall layer output as stand-in data. Tree reach to the wires, hotspots, the
 sensitivity table, the weather and the diagnostic train runs are made up. The weather
 tells one story: a storm near Kaišiadorys, a heatwave in the middle of the line and heavy
 rain near Klaipėda.
@@ -355,7 +355,8 @@ def main() -> None:
     segments.to_file(out / "segments.geojson", driver="GeoJSON", COORDINATE_PRECISION=6)
     make_hotspots(segments, hubs, rng).to_csv(out / "hotspots.csv", index=False)
     make_sensitivity(segments).to_csv(out / "sensitivity.csv", index=False)
-    shutil.copyfile(config.DEMO_SOURCE_DIR / "assets.geojson", out / "assets.geojson")
+    for stand_in_file in ["assets.geojson", "hubs.geojson"]:
+        shutil.copyfile(config.DEMO_SOURCE_DIR / stand_in_file, out / stand_in_file)
 
     points = make_weather_points(segments)
     forecast, alerts = make_weather(points, segments, rng)

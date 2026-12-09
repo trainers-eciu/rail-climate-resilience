@@ -1,6 +1,8 @@
 import datetime as dt
 
+import geopandas as gpd
 import pandas as pd
+from shapely.geometry import LineString
 
 from priority import (
     Priority,
@@ -36,14 +38,17 @@ def test_consecutive_runs():
 
 
 def test_alert_table_groups_neighbours():
-    segments = pd.DataFrame(
+    segments = gpd.GeoDataFrame(
         {
             "segment_id": ["VK-000", "VK-001", "VK-002", "VK-003"],
+            "km_start": [0.0, 1.0, 2.0, 3.0],
+            "km_end": [1.0, 2.0, 3.0, 4.0],
             "nearest_station": ["A", "A", "B", "B"],
             "tree_can_reach_wire": [True, True, False, True],
             "tree_can_reach": [True, True, False, True],
             "worst_zone": [3, 3, 3, 3],
-        }
+        },
+        geometry=[LineString([(km, 0), (km + 1, 0)]) for km in range(4)],
     )
     day = dt.date(2026, 7, 21)
     alerts = pd.DataFrame(
@@ -53,10 +58,15 @@ def test_alert_table_groups_neighbours():
             "level": [2] * 3,
             "date": [day] * 3,
             "lead_time_h": [30.0, 31.0, 32.0],
+            "forecast_run": [pd.Timestamp("2026-07-20T06:00", tz="Europe/Vilnius")] * 3,
         }
     )
-    table = alert_table(add_alert_priority(alerts, segments), segments)
-    assert list(table["Segments"]) == ["VK-000–VK-001", "VK-003"]
-    assert list(table["Place"]) == ["near A", "near B"]
+    stations = [("A", 0.0), ("B", 10.0)]
+    table = alert_table(add_alert_priority(alerts, segments), segments, stations)
+    assert list(table["Ref"]) == ["VK-000 to VK-001", "VK-003"]
+    assert list(table["Place"]) == [
+        "0-2 km past A towards B",
+        "3-4 km past A towards B",
+    ]
     assert list(table["Priority"]) == ["Act now", "Act now"]
     assert table["Lead time (h)"].iloc[0] == 30

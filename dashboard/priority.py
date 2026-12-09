@@ -11,6 +11,7 @@ from enum import IntEnum
 import pandas as pd
 
 import config
+from places import Stations, stretch
 
 
 class Priority(IntEnum):
@@ -119,41 +120,31 @@ def consecutive_runs(positions: list[int]) -> list[tuple[int, int]]:
     return runs
 
 
-def stretch_labels(segments: pd.DataFrame, first: int, last: int) -> tuple[str, str]:
-    """Place name and segment range for segments at positions first..last (km order)"""
-    first_segment = segments.iloc[first]
-    last_segment = segments.iloc[last]
-    first_station = first_segment["nearest_station"]
-    last_station = last_segment["nearest_station"]
-    place = f"near {first_station}"
-    if first_station != last_station:
-        place = f"{first_station} to {last_station}"
-    segment_range = first_segment["segment_id"]
-    if last > first:
-        segment_range = f"{first_segment['segment_id']}–{last_segment['segment_id']}"
-    return place, segment_range
-
-
 def alert_table(
-    prioritised_alerts: pd.DataFrame, segments: pd.DataFrame
+    prioritised_alerts: pd.DataFrame, segments: pd.DataFrame, stations: Stations
 ) -> pd.DataFrame:
     """
     One row per stretch of neighbouring segments with the same hazard, level and priority.
 
     Each segment first gets one row per hazard (highest level, most urgent priority,
-    first and last alert day, shortest lead time). Rows are sorted by priority, then
-    lead time. `segments` must be sorted by km.
+    first and last alert day, earliest start). Rows are sorted by priority, then start.
+    `segments` must be sorted by km with a default index.
     """
     positions = {
         segment_id: index for index, segment_id in enumerate(segments["segment_id"])
     }
+    alerts = prioritised_alerts.copy()
+    alerts["start"] = alerts["forecast_run"] + pd.to_timedelta(
+        alerts["lead_time_h"], unit="h"
+    )
     per_segment = (
-        prioritised_alerts.groupby(["segment_id", "hazard"])
+        alerts.groupby(["segment_id", "hazard"])
         .agg(
             level=("level", "max"),
             priority=("priority", "min"),
             first_day=("date", "min"),
             last_day=("date", "max"),
+            start=("start", "min"),
             lead_time_h=("lead_time_h", "min"),
         )
         .reset_index()
@@ -166,23 +157,26 @@ def alert_table(
         level = int(group["level"].iloc[0])
         priority = Priority(int(group["priority"].iloc[0]))
         for first, last in consecutive_runs(sorted(group["position"])):
-            stretch = group[(group["position"] >= first) & (group["position"] <= last)]
-            place, segment_range = stretch_labels(segments, first, last)
+            part = group[(group["position"] >= first) & (group["position"] <= last)]
+            where = stretch(segments, first, last, stations)
             rows.append(
                 {
                     "Priority": PRIORITY_LABELS[priority],
-                    "Place": place,
-                    "Segments": segment_range,
+                    "Place": where.place,
                     "Hazard": HAZARD_LABELS.get(hazard, hazard),
                     "Level": LEVEL_LABELS.get(level, str(level)),
-                    "From": stretch["first_day"].min(),
-                    "To": stretch["last_day"].max(),
-                    "Lead time (h)": round(stretch["lead_time_h"].min()),
+                    "Starts": part["start"].min(),
+                    "Lead time (h)": round(part["lead_time_h"].min()),
+                    "Until": part["last_day"].max(),
                     "Suggested action": suggested_action(hazard, priority),
+                    "Length (km)": last - first + 1,
+                    "Lat": where.lat,
+                    "Lon": where.lon,
+                    "Ref": where.ref,
                     "sort_priority": priority.value,
                 }
             )
     if not rows:
         return pd.DataFrame()
-    table = pd.DataFrame(rows).sort_values(["sort_priority", "Lead time (h)"])
+    table = pd.DataFrame(rows).sort_values(["sort_priority", "Starts"])
     return table.drop(columns="sort_priority").reset_index(drop=True)
