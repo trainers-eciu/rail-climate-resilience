@@ -166,7 +166,7 @@ def make_weather_points(segments: gpd.GeoDataFrame) -> pd.DataFrame:
                 "lon": round(location.x, 5),
                 "km_from_vilnius": round(float(km), 1),
                 "area": "coastal" if station in COASTAL_STATIONS else "inland",
-                "segment_ids": f"{covered.iloc[0]}–{covered.iloc[-1]}",
+                "segment_ids": f"{covered.iloc[0]}..{covered.iloc[-1]}",
             }
         )
     return pd.DataFrame(rows)
@@ -249,8 +249,8 @@ def point_alerts(
             "wind",
             "gust_ms",
             [
-                (3, severe_gust_ms, "labai_smarkus_vejas"),
-                (2, config.GUST_HAZARDOUS_MS, "smarkus_vejas"),
+                (3, severe_gust_ms, f"labai_smarkus_vejas_{severe_gust_ms:.0f}"),
+                (2, config.GUST_HAZARDOUS_MS, "smarkus_vejas_15"),
             ],
             True,
         ),
@@ -258,15 +258,15 @@ def point_alerts(
             "rain",
             "rain_12h_mm",
             [
-                (3, config.RAIN_SEVERE_MM_12H, "labai_smarkus_lietus"),
-                (2, config.RAIN_HAZARDOUS_MM_12H, "smarkus_lietus"),
+                (3, config.RAIN_SEVERE_MM_12H, "labai_smarkus_lietus_50mm_12h"),
+                (2, config.RAIN_HAZARDOUS_MM_12H, "smarkus_lietus_15mm_12h"),
             ],
             True,
         ),
         (
             "rail",
             "rail_temp_c",
-            [(3, config.RAIL_SPEED_LIMIT_C, "rail_50c_assumption")],
+            [(3, config.RAIL_SPEED_LIMIT_C, "rail_50c_team_assumption")],
             False,
         ),
     ]
@@ -275,7 +275,9 @@ def point_alerts(
             ("heat", "air_temp_c", [(3, config.HEAT_DAY_C, "kaitra_3day")], True)
         )
     else:
-        checks.append(("heat", "air_temp_c", [(2, config.HEAT_DAY_C, "karstis")], True))
+        checks.append(
+            ("heat", "air_temp_c", [(2, config.HEAT_DAY_C, "karstis_30")], True)
+        )
 
     alerts = []
     for date, day in forecast.groupby("date"):
@@ -314,7 +316,7 @@ def make_weather(
     alert_rows = []
     for point in points.to_dict("records"):
         forecast = point_forecast(point["km_from_vilnius"], times, rng)
-        first_id, last_id = point["segment_ids"].split("–")
+        first_id, last_id = point["segment_ids"].split("..")
         covered = segment_ids[
             segment_ids.index(first_id) : segment_ids.index(last_id) + 1
         ]
