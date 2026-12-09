@@ -67,3 +67,17 @@ def test_run_log_ending_long_before_forecast_is_out_of_date():
 def test_empty_run_log_is_out_of_date():
     empty = make_runs(None).iloc[0:0]
     assert run_log_is_out_of_date(empty, AS_OF, interval_days=14)
+
+
+def test_overdue_estimated_next_run_is_flagged():
+    runs = make_runs(None)
+    runs["start_time"] = runs["start_time"] - pd.Timedelta(days=24)
+    runs["end_time"] = runs["end_time"] - pd.Timedelta(days=24)
+    result = status(runs, make_alerts(dt.date(2026, 7, 22)))
+    assert result["next_run"].iloc[0] < AS_OF
+    assert result["inspect"].iloc[0]
+
+
+def test_planned_run_before_event_end_is_flagged():
+    result = status(make_runs("2026-07-21T08:00"), make_alerts(dt.date(2026, 7, 22)))
+    assert result["inspect"].iloc[0]

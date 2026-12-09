@@ -105,7 +105,8 @@ A segment takes the most urgent priority of its alerts.
 
 A segment is listed for inspection when a weather alert hits it on or after the day of
 its last diagnostic run, and the next run (the next planned run, or the last run plus
-14 days) starts more than 2 days after the last alert day.
+14 days) cannot find the damage in time: it starts more than 2 days after the last alert
+day, before the last alert day, or it is already overdue.
 
 ## Assumptions
 

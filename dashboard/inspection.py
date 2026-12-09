@@ -44,7 +44,9 @@ def inspection_status(
 
     A run covers a segment if its km range contains the segment midpoint. The next run is
     the earliest planned run after as_of, or the last run plus interval_days if none is
-    planned. The event end is the last alert day of the segment.
+    planned. The event end is the last alert day of the segment. A next run that lies
+    before as_of (an overdue train) or before the event end cannot find the damage, so
+    the segment is flagged as well.
     """
     last_alert_day = alerts.groupby("segment_id")["date"].max()
     rows = []
@@ -63,10 +65,14 @@ def inspection_status(
         inspect = False
         if event_end is not None:
             hit_after_run = last_run is None or event_end >= last_run.date()
-            next_run_late = (
-                next_run is None or (next_run.date() - event_end).days > margin_days
+            next_run_misses_event = (
+                next_run is None or next_run < as_of or next_run.date() < event_end
             )
-            inspect = hit_after_run and next_run_late
+            next_run_late = (
+                next_run is not None
+                and (next_run.date() - event_end).days > margin_days
+            )
+            inspect = hit_after_run and (next_run_misses_event or next_run_late)
 
         rows.append(
             {
