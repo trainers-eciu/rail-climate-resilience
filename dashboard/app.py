@@ -62,7 +62,7 @@ def alert_summary(prioritised_alerts: pd.DataFrame) -> pd.Series:
         f"in {round(row['lead_time_h'])} h"
         for row in per_hazard.to_dict("records")
     ]
-    return per_hazard.groupby("segment_id")["text"].agg("; ".join)
+    return per_hazard.groupby("segment_id")["text"].agg(" | ".join)
 
 
 def segment_places(segments: pd.DataFrame, stations: Stations) -> list[str]:
@@ -81,7 +81,7 @@ def km_range_text(low_km: float, high_km: float) -> str:
     if low_text == high_text:
         low_text = f"{low_km:.2f}"
         high_text = f"{high_km:.2f}"
-    return f"{low_text}–{high_text} km"
+    return f"{low_text}-{high_text} km"
 
 
 def capitalised(text: str) -> str:

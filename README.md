@@ -15,7 +15,7 @@ outputs.
 ## Setup and run
 
 You need Python 3.12 or newer. Run every command from the repo root (the folder with this
-README). There are two ways to set up the same environment; pick one.
+README). There are two ways to set up the same environment. Pick one.
 
 ### Option A: with uv (recommended)
 
