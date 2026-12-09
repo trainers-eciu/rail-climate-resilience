@@ -83,11 +83,16 @@ Otherwise the package is missing for everyone else.
 With uv (`uv sync --all-groups` first):
 
 ```bash
-uv run pytest          # tests
-uv run ruff check .    # lint
-uv run ruff format .   # format
-uv run ty check        # type check
+uv run pytest            # dashboard tests
+uv run pytest tree_risk  # tree-fall layer tests
+uv run pytest weather    # weather engine tests
+uv run ruff check .      # lint
+uv run ruff format .     # format
+uv run ty check          # type check
 ```
+
+Run the tests one folder at a time. Each folder has its own `config.py`, and one pytest
+run can load only one module of that name.
 
 Without uv, the dev tools are not in `requirements.txt`. Install them into the activated
 environment with `pip install pytest ruff ty`, then run the same commands without `uv run`.
