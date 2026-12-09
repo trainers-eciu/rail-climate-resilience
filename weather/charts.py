@@ -68,14 +68,15 @@ def save_example_charts(
     window: pd.DataFrame,
     output_dir: Path,
     simulated: bool,
+    title_prefix: str = "",
 ) -> list[Path]:
     """
     Save the temperature, wind and rain charts of one point for the 72 h alert window.
 
     In demo mode, titles start with SIMULATED and an extra chart shows the whole
-    synthetic heatwave.
+    synthetic heatwave. Otherwise titles start with `title_prefix` (e.g. for a replay).
     """
-    prefix = SIMULATED_PREFIX if simulated else ""
+    prefix = SIMULATED_PREFIX if simulated else title_prefix
     source = "SIMULATED" if simulated else "forecast"
     place = place_label(point)
     severe_gust_ms = config.GUST_SEVERE_MS[point["area"]]
@@ -156,3 +157,46 @@ def save_example_charts(
         )
         paths.append(path)
     return paths
+
+
+LEAD_TIME_BINS = [
+    (0.0, 12.0, "0-12 h"),
+    (12.0, 24.0, "12-24 h"),
+    (24.0, 48.0, "24-48 h"),
+    (48.0, 72.1, "48-72 h"),
+]
+MISSED_LABEL = "missed"
+
+
+def lead_time_label(outcome: str, lead_time_h: float) -> str:
+    """Bar label of one lead-time row: its lead-time bin, or "missed\""""
+    if outcome == "missed":
+        return MISSED_LABEL
+    for low_h, high_h, label in LEAD_TIME_BINS:
+        if low_h <= lead_time_h < high_h:
+            return label
+    return LEAD_TIME_BINS[-1][2]
+
+
+def lead_time_chart(lead_times: pd.DataFrame, event_title: str, path: Path) -> None:
+    """
+    Bar chart of how far ahead the event was warned, in segment-days per hazard.
+
+    Hits are binned by lead time, missed segment-days get their own bar. False alarms
+    are left out here, they are counted in lead_times.csv.
+    """
+    sns.set_theme(style="whitegrid", palette="colorblind")
+    shown = lead_times[lead_times["outcome"] != "false_alarm"].copy()
+    shown["warned"] = [
+        lead_time_label(outcome, lead_time_h)
+        for outcome, lead_time_h in zip(shown["outcome"], shown["lead_time_h"])
+    ]
+    order = [label for _, _, label in LEAD_TIME_BINS] + [MISSED_LABEL]
+    figure, axes = plt.subplots(figsize=(10, 5))
+    sns.countplot(data=shown, x="warned", hue="hazard", order=order, ax=axes)
+    axes.set_title(f"REPLAY, {event_title}: how far ahead the engine warned (estimate)")
+    axes.set_xlabel("Warning before the first hour over the threshold")
+    axes.set_ylabel("Segment-days")
+    figure.tight_layout()
+    figure.savefig(path, dpi=config.CHART_DPI)
+    plt.close(figure)
