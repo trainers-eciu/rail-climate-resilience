@@ -1,0 +1,22 @@
+# Streamlit reads this file from the folder it is started in: run the app from the repo root
+
+[browser]
+# don't send usage statistics to Streamlit
+gatherUsageStats = false
+
+[theme]
+base = "light"
+# brand palette, same values as dashboard/config.py
+primaryColor = "#F8423A"
+backgroundColor = "#FFFFFF"
+# light tint of the brand grey, for the sidebar and widgets
+secondaryBackgroundColor = "#F3F4F4"
+textColor = "#000000"
+borderColor = "#D0D3D4"
+font = "Arial, 'Helvetica Neue', sans-serif"
+# named colours recoloured to the brand palette, used by the priority labels:
+# red = Act now, orange = Prepare (dark cherry), violet = Watch, gray = Normal
+redColor = "#F8423A"
+orangeColor = "#621244"
+violetColor = "#9063CD"
+grayColor = "#5F6366"

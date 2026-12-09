@@ -1,6 +1,7 @@
 """Settings for the dashboard and its demo data generator"""
 
 from pathlib import Path
+from typing import Literal
 
 DASHBOARD_DIR = Path(__file__).parent
 DATA_DIR = DASHBOARD_DIR / "data"
@@ -30,17 +31,44 @@ DIAGNOSTIC_INTERVAL_DAYS = 14
 # a hit segment needs its own inspection if the next run is more than this after the event
 INSPECTION_MARGIN_DAYS = 2
 
-# priority colours from the seaborn colorblind palette, line width grows with urgency
+# brand palette
+BRAND_RED = "#F8423A"
+BRAND_DARK_CHERRY = "#621244"
+BRAND_VIOLET = "#9063CD"
+BRAND_LILAC = "#CCAED0"
+BRAND_GREY = "#D0D3D4"
+BRAND_BLACK = "#000000"
+# darker grey derived from the brand grey, readable as text on white
+MUTED_GREY = "#5F6366"
+
+# priority from urgent to calm, neighbours differ in lightness and line width so the
+# map also reads for colour-blind viewers
 PRIORITY_COLOURS = {
-    "Act now": "#d55e00",
-    "Prepare": "#ece133",
-    "Watch": "#0173b2",
-    "Normal": "#949494",
+    "Act now": BRAND_RED,
+    "Prepare": BRAND_DARK_CHERRY,
+    "Watch": BRAND_VIOLET,
+    "Normal": BRAND_GREY,
 }
-PRIORITY_LINE_WEIGHTS = {"Act now": 8, "Prepare": 6, "Watch": 5, "Normal": 3}
-ZONE_COLOURS = {1: "#d55e00", 2: "#ece133", 3: "#949494"}
-REACH_WIRE_COLOUR = "#cc78bc"
-REACH_TRACK_COLOUR = "#029e73"
+PRIORITY_LINE_WEIGHTS = {"Act now": 7, "Prepare": 5, "Watch": 4, "Normal": 3}
+# Streamlit colour names for the priority labels, recoloured in .streamlit/config.toml
+BadgeColour = Literal["red", "orange", "violet", "gray"]
+PRIORITY_BADGE_COLOURS: dict[str, BadgeColour] = {
+    "Act now": "red",
+    "Prepare": "orange",
+    "Watch": "violet",
+    "Normal": "gray",
+}
+REACH_WIRE_COLOUR = BRAND_RED
+REACH_TRACK_COLOUR = BRAND_DARK_CHERRY
+ZONE_COLOURS = {1: BRAND_VIOLET, 2: BRAND_LILAC}
+LAYER_LINE_WEIGHT = 6
+CHART_COLOURS = {
+    "air": MUTED_GREY,
+    "rail": BRAND_RED,
+    "gust": BRAND_VIOLET,
+    "threshold": BRAND_BLACK,
+    "assumption": BRAND_DARK_CHERRY,
+}
 MAP_HEIGHT_PX = 550
 
 # demo data: fixed seed and forecast time, so every run writes the same files
