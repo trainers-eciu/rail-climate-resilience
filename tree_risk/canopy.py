@@ -8,8 +8,12 @@ crowns are not averaged away) and cached under data/canopy_cache/.
 A tree of height h standing d metres from the track can fall onto it if
 h >= d (+ REACH_MARGIN_M). It can then hit every point of the track within a
 radius h of its base: on a locally straight track that is a stretch of
-2 * sqrt(h^2 - d^2) centred on the tree. The union of those stretches is the
-"tree can reach" layer.
+2 * sqrt(h^2 - d^2) centred on the tree ("track" layer). To reach the contact
+wire, z = CONTACT_WIRE_HEIGHT_M above the rails, it needs h >= sqrt(d^2 + z^2)
+and hits 2 * sqrt(h^2 - d^2 - z^2) of it ("wire" layer, the headline).
+
+Each segment is analysed once; the candidate cells (position, height, distance)
+are kept, so both layers and the sensitivity grid are cheap filters on them.
 """
 
 import json
@@ -20,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 import config as C
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import rasterio
 import requests
 import shapely
@@ -106,10 +111,20 @@ def fetch_chm(bounds, shape, transform, tiles: gpd.GeoDataFrame) -> np.ndarray:
     return out
 
 
-def analyse_segment(i, route, tiles):
-    """Trees that can reach the track near segment i.
+def _cutoffs() -> tuple[float, float]:
+    """Loosest distance / height cut-offs over the main run and the sensitivity grid."""
+    return (
+        min(C.MIN_TREE_DIST_M, *C.SENSITIVITY_MIN_DIST_M),
+        min(C.MIN_TREE_HEIGHT_M, *C.SENSITIVITY_MIN_HEIGHT_M),
+    )
 
-    Returns (max_tree_height_m, candidate intervals (n, 2), heights, distances).
+
+def analyse_segment(i, route, tiles):
+    """Canopy cells near segment i that could reach the track under the loosest cut-offs.
+
+    Returns (max_tree_height_m, m, h, d): for each cell its position along the route
+    (metres from Vilnius), height and horizontal distance to the track centreline.
+    Cells near a segment boundary appear in both neighbours; unions make that harmless.
     """
     L = route.length
     a, b = i * C.SEGMENT_LENGTH_M, min((i + 1) * C.SEGMENT_LENGTH_M, L)
@@ -137,29 +152,27 @@ def analyse_segment(i, route, tiles):
     max_h = float(H[near_seg].max()) if near_seg.any() else 0.0
 
     # Pre-filter on the raster distance, then use exact distances for the survivors.
+    min_d, min_h = _cutoffs()
     d_ext = dist_grid(ext)
     rows, cols = np.nonzero(
-        (H >= C.MIN_TREE_HEIGHT_M)
-        & (H + 1.5 * C.CANOPY_RES_M >= d_ext + C.REACH_MARGIN_M)
+        (H >= min_h) & (H + 1.5 * C.CANOPY_RES_M >= d_ext + C.REACH_MARGIN_M)
     )
+    empty = np.empty(0)
     if len(rows) == 0:
-        return max_h, np.empty((0, 2)), np.empty(0), np.empty(0)
+        return max_h, empty, empty, empty
     x0, _, _, y1 = bounds
     pts = shapely.points(
         x0 + (cols + 0.5) * C.CANOPY_RES_M, y1 - (rows + 0.5) * C.CANOPY_RES_M
     )
-    h = H[rows, cols]
+    h = H[rows, cols].astype(float)
     d = shapely.distance(pts, ext)
-    ok = (h >= d + C.REACH_MARGIN_M) & (d >= C.MIN_TREE_DIST_M)
-    pts, h, d = pts[ok], h[ok], d[ok]
-    m = np.asarray(shapely.line_locate_point(ext, pts)) + ea
-    half = np.sqrt(np.maximum(h**2 - (d + C.REACH_MARGIN_M) ** 2, 0.0))
-    iv = np.column_stack([np.clip(m - half, 0, L), np.clip(m + half, 0, L)])
-    return max_h, iv, h, d
+    ok = (h >= d + C.REACH_MARGIN_M) & (d >= min_d)
+    m = np.asarray(shapely.line_locate_point(ext, pts[ok])) + ea
+    return max_h, m, h[ok], d[ok]
 
 
-def tree_reach(route, n_segments: int):
-    """Run all segments. Returns per-segment max heights and the reach stretches."""
+def tree_cells(route, n_segments: int):
+    """Run all segments. Returns per-segment max heights and the candidate cells (m, h, d)."""
     tiles = load_tile_index()
     t0 = time.time()
     results = []
@@ -182,31 +195,102 @@ def tree_reach(route, n_segments: int):
                 )
 
     max_h = np.array([r[0] for r in results])
-    iv = np.vstack([r[1] for r in results])
-    h = np.concatenate([r[2] for r in results])
-    d = np.concatenate([r[3] for r in results])
+    m, h, d = (np.concatenate([r[k] for r in results]) for k in (1, 2, 3))
+    return max_h, m, h, d
 
+
+def reach_stretches(
+    m, h, d, route_len_m, *, layer, min_dist=None, min_height=None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Stretches of track a falling tree can reach.
+
+    layer "track": reaches if h >= d' (d' = d + REACH_MARGIN_M), over 2*sqrt(h^2 - d'^2).
+    layer "wire":  reaches the contact wire z m above the rails if h >= sqrt(d'^2 + z^2),
+                   over 2*sqrt(h^2 - d'^2 - z^2).
+    Returns (stretches (n, 2) in metres along the route, tallest tree, closest tree).
+    """
+    min_dist = C.MIN_TREE_DIST_M if min_dist is None else min_dist
+    min_height = C.MIN_TREE_HEIGHT_M if min_height is None else min_height
+    z = {"track": 0.0, "wire": C.CONTACT_WIRE_HEIGHT_M}[layer]
+    dd = d + C.REACH_MARGIN_M
+    slack = h**2 - dd**2 - z**2
+    keep = (h >= min_height) & (d >= min_dist) & (slack >= 0)
+    half = np.sqrt(slack[keep])
+    iv = np.column_stack(
+        [
+            np.clip(m[keep] - half, 0, route_len_m),
+            np.clip(m[keep] + half, 0, route_len_m),
+        ]
+    )
     merged, order, group = merge_intervals(iv, return_groups=True)
-    h, d = h[order], d[order]
-    n = len(merged)
-    stretch_h = np.zeros(n)
-    stretch_d = np.full(n, np.inf)
-    np.maximum.at(stretch_h, group, h)
-    np.minimum.at(stretch_d, group, d)
-    print(f"Trees that can reach the line: {len(iv)} canopy cells, {n} stretches")
-    return max_h, merged, stretch_h, stretch_d
+    hk, dk = h[keep][order], d[keep][order]
+    tallest = np.zeros(len(merged))
+    closest = np.full(len(merged), np.inf)
+    np.maximum.at(tallest, group, hk)
+    np.minimum.at(closest, group, dk)
+    return merged, tallest, closest
 
 
-def add_segment_fields(segments: gpd.GeoDataFrame, max_h, reach) -> gpd.GeoDataFrame:
+def per_segment_reach(segments: gpd.GeoDataFrame, reach: np.ndarray) -> np.ndarray:
+    return np.array(
+        [
+            overlap(reach, a * 1000, b * 1000)
+            for a, b in zip(segments["km_start"], segments["km_end"], strict=True)
+        ]
+    )
+
+
+def add_segment_fields(segments: gpd.GeoDataFrame, max_h, reach_track, reach_wire):
     seg = segments.copy()
-    reach_m = [
-        overlap(reach, a * 1000, b * 1000)
-        for a, b in zip(seg["km_start"], seg["km_end"])
-    ]
     seg["max_tree_height_m"] = np.round(max_h, 1)
-    seg["reach_m"] = np.round(reach_m, 2)
+    seg["reach_m"] = np.round(per_segment_reach(seg, reach_track), 2)
     seg["tree_can_reach"] = seg["reach_m"] > 0
+    seg["reach_wire_m"] = np.round(per_segment_reach(seg, reach_wire), 2)
+    seg["tree_can_reach_wire"] = seg["reach_wire_m"] > 0
     return seg
+
+
+def sensitivity(segments, m, h, d, route_len_m) -> pd.DataFrame:
+    """ "Can reach" for every combination of the sensitivity cut-offs, both layers."""
+    rows = []
+    for min_dist in C.SENSITIVITY_MIN_DIST_M:
+        for min_height in C.SENSITIVITY_MIN_HEIGHT_M:
+            for layer in ("wire", "track"):
+                reach, _, _ = reach_stretches(
+                    m,
+                    h,
+                    d,
+                    route_len_m,
+                    layer=layer,
+                    min_dist=min_dist,
+                    min_height=min_height,
+                )
+                per_seg = per_segment_reach(segments, reach)
+                total = per_seg.sum()
+                top = np.argsort(-per_seg, kind="stable")[:5]
+                rows.append(
+                    {
+                        "min_dist_m": min_dist,
+                        "min_height_m": min_height,
+                        "layer": layer,
+                        "reach_km": round(total / 1000, 2),
+                        "reach_pct": round(100 * total / route_len_m, 2),
+                        "n_segments": int((per_seg > 0).sum()),
+                        "top5_segment_ids": ";".join(
+                            segments["segment_id"].iloc[top[per_seg[top] > 0]]
+                        ),
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def headline_range(sens: pd.DataFrame, layer: str) -> str:
+    """'X–Y km (Z–W %)' over the sensitivity grid."""
+    s = sens[sens["layer"] == layer]
+    return (
+        f"{s['reach_km'].min():.2f}–{s['reach_km'].max():.2f} km "
+        f"({s['reach_pct'].min():.2f}–{s['reach_pct'].max():.2f} %)"
+    )
 
 
 def write_dataset_note(path):

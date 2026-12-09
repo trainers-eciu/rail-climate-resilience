@@ -140,8 +140,8 @@ def read_assets(bbox_wgs84) -> gpd.GeoDataFrame:
 
     is_traction = a["power"].eq("substation") & (
         a["substation"].eq("traction")
-        | a["name"].fillna("").str.contains("trauk", case=False)  # "traukos pastotė"
-        | a["operator"].fillna("").str.contains("LTG|geležinkel", case=False)
+        | a["name"].fillna("").str.contains(C.TRACTION_NAME_PATTERN, case=False)
+        | a["operator"].fillna("").str.contains(C.TRACTION_OPERATOR_PATTERN, case=False)
     )
     a["asset_type"] = None
     a.loc[a["railway"].eq("level_crossing"), "asset_type"] = "level_crossing"
@@ -149,3 +149,31 @@ def read_assets(bbox_wgs84) -> gpd.GeoDataFrame:
     a.loc[is_traction, "asset_type"] = "traction_substation"
     a = a[a["asset_type"].notna()].drop(columns=["other_tags", "railway", "power"])
     return gpd.GeoDataFrame(a, geometry="geometry", crs=C.EXPORT_CRS).to_crs(C.CALC_CRS)
+
+
+def read_places(bbox_wgs84) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
+    """Named railway stations/halts and settlements (place=city..hamlet) as points."""
+    rail_where = (
+        'other_tags LIKE \'%"railway"=>"station"%\' OR '
+        'other_tags LIKE \'%"railway"=>"halt"%\''
+    )
+    stations = _read(
+        "points", rail_where, bbox=bbox_wgs84, columns=["osm_id", "name", "other_tags"]
+    )
+    stations["railway"] = stations["other_tags"].map(lambda s: _tag(s, "railway"))
+    stations = stations[
+        stations["railway"].isin(["station", "halt"]) & stations["name"].notna()
+    ]
+
+    classes = ", ".join(f"'{c}'" for c in C.SETTLEMENT_CLASSES)
+    settlements = _read(
+        "points",
+        f"place IN ({classes})",
+        bbox=bbox_wgs84,
+        columns=["osm_id", "name", "place"],
+    )
+    settlements = settlements[settlements["name"].notna()]
+    return (
+        stations[["name", "railway", "geometry"]].to_crs(C.CALC_CRS),
+        settlements[["name", "place", "geometry"]].to_crs(C.CALC_CRS),
+    )

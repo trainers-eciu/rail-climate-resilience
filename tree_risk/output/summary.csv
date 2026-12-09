@@ -3,4 +3,5 @@ Total route,376.54,100.0
 Zone 1: within 6 m of forest,5.14,1.37
 Zone 2: 6-10 m from forest,26.09,6.93
 Zone 3: outside the 10 m buffer,345.31,91.71
-Tree can reach the line (canopy height >= distance),17.79,4.72
+Tree can reach the track (height >= distance),17.79,4.72
+Tree can reach the contact wire (5.5 m above rails),12.03,3.2

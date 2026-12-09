@@ -9,8 +9,10 @@ import json
 import shutil
 import warnings
 
+import canopy
 import config as C
 import geopandas as gpd
+import locations
 import maps
 import numpy as np
 import osm_data
@@ -89,57 +91,56 @@ def main():
     zones = Z.zone_intervals(route, forest)
     segments = Z.build_segments(route, hubs, forest, zones)
     Z.check_zones(L, zones, segments)
-    hotspots = Z.forest_hotspots(route, hubs, zones)
+    stations, settlements = osm_data.read_places(bbox)
+    route_stations = locations.route_stations(stations, route)
+    print(
+        f"Stations/halts on the route: {len(route_stations)}; settlements: {len(settlements)}"
+    )
+
+    def finish_hotspots(t):
+        return locations.add_locations(t, route, route_stations, settlements)
+
+    hotspots = finish_hotspots(Z.forest_hotspots(route, hubs, zones))[Z.HOTSPOT_COLUMNS]
 
     # 3. Final phase: canopy height + assets ---------------------------------
-    reach = reach_hotspots = assets = None
+    reach_track = reach_wire = reach_hotspots = assets = sens = None
+    reach_layers = {}
     if not args.draft:
         print(
-            "Canopy height (Meta/WRI 1 m) along the line; first run downloads ~2-3 GB of tile strips..."
+            "Canopy height (Meta/WRI 1 m); first run downloads ~2-3 GB of tile strips..."
         )
-        import canopy
+        max_h, m, h, d = canopy.tree_cells(route, len(segments))
+        reach_track, _, _ = canopy.reach_stretches(m, h, d, L, layer="track")
+        reach_wire, wire_h, wire_d = canopy.reach_stretches(m, h, d, L, layer="wire")
+        segments = canopy.add_segment_fields(segments, max_h, reach_track, reach_wire)
+        print(
+            f"Can reach: track {len(reach_track)} stretches, "
+            f"wire ({C.CONTACT_WIRE_HEIGHT_M:g} m) {len(reach_wire)} stretches"
+        )
+        reach_layers = {
+            "Tree can reach the track (height >= distance)": reach_track,
+            f"Tree can reach the contact wire ({C.CONTACT_WIRE_HEIGHT_M:g} m above rails)": reach_wire,
+        }
 
-        max_h, reach, reach_h, reach_d = canopy.tree_reach(route, len(segments))
-        segments = canopy.add_segment_fields(segments, max_h, reach)
-        worst = [
-            1
-            if Z.overlap(zones[1], s, e) > 0
-            else 2
-            if Z.overlap(zones[2], s, e) > 0
-            else 3
-            for s, e in reach
-        ]
         t = Z.stretches_table(
             route,
             hubs,
-            reach,
+            reach_wire,
             extra={
-                "zone": worst,
-                "max_tree_height_m": np.round(reach_h, 1),
-                "min_tree_dist_m": np.round(reach_d, 1),
+                "zone": [Z.worst_zone(zones, s, e) for s, e in reach_wire],
+                "reason": "reach_wire",
+                "max_tree_height_m": np.round(wire_h, 1),
+                "min_tree_dist_m": np.round(wire_d, 1),
             },
         )
-        reach_hotspots = (
-            t.sort_values("length_m", ascending=False)
-            .head(C.HOTSPOTS_ZONE1)
-            .reset_index(drop=True)
-        )
-        reach_hotspots.insert(0, "rank", range(1, len(reach_hotspots) + 1))
-        reach_hotspots = reach_hotspots[
-            [
-                "rank",
-                "segment_id",
-                "km_start",
-                "km_end",
-                "zone",
-                "length_m",
-                "lat",
-                "lon",
-                "nearest_station",
-                "max_tree_height_m",
-                "min_tree_dist_m",
-            ]
+        t = t.sort_values("length_m", ascending=False).head(C.HOTSPOTS_ZONE1)
+        t.insert(0, "rank", range(1, len(t) + 1))
+        reach_hotspots = finish_hotspots(t.reset_index(drop=True))[
+            [*Z.HOTSPOT_COLUMNS, "max_tree_height_m", "min_tree_dist_m"]
         ]
+
+        sens = canopy.sensitivity(segments, m, h, d, L)
+        sens.to_csv(out / "sensitivity.csv", index=False)
         canopy.write_dataset_note(out / "canopy_dataset.json")
         assets = build_assets(route, hubs, bbox)
         assets.to_crs(C.EXPORT_CRS).to_file(out / "assets.geojson", driver="GeoJSON")
@@ -151,7 +152,7 @@ def main():
         hotspots.to_csv(out / "hotspots_forest_distance.csv", index=False)
     else:
         hotspots.to_csv(out / "hotspots.csv", index=False)
-    summary = Z.summary_table(L, zones, reach)
+    summary = Z.summary_table(L, zones, reach_layers)
     summary.to_csv(out / "summary.csv", index=False)
     legs.to_csv(out / "route_legs.csv", index=False, float_format="%.3f")
     gpd.GeoDataFrame(
@@ -168,7 +169,12 @@ def main():
                 "osm_downloaded_utc": info["downloaded_utc"],
                 "zone1_m": C.ZONE1_M,
                 "zone2_m": C.ZONE2_M,
+                "min_tree_dist_m": None if args.draft else C.MIN_TREE_DIST_M,
+                "min_tree_height_m": None if args.draft else C.MIN_TREE_HEIGHT_M,
                 "reach_margin_m": None if args.draft else C.REACH_MARGIN_M,
+                "contact_wire_height_m": None
+                if args.draft
+                else C.CONTACT_WIRE_HEIGHT_M,
             },
             indent=2,
             ensure_ascii=False,
@@ -176,24 +182,15 @@ def main():
     )
 
     # 5. Maps -----------------------------------------------------------------
-    if reach_hotspots is not None and len(reach_hotspots):
-        top = reach_hotspots.iloc[0]
-    else:
-        top = hotspots.iloc[0]
-    p = route.interpolate((top["km_start"] + top["km_end"]) * 500)
-    top_info = {
-        "x": p.x,
-        "y": p.y,
-        "label": f"{top['segment_id']}, km {top['km_start']:.1f}",
-    }
+    ranked = reach_hotspots if reach_hotspots is not None else hotspots
     maps.static_map(
         out / "corridor_forest_risk_map.png",
         route,
         hubs,
         zones,
         forest,
-        top_info,
-        reach=reach,
+        ranked,
+        reach_wire=reach_wire,
         data_date=info["snapshot_date"],
     )
     maps.web_map(
@@ -205,22 +202,24 @@ def main():
         segments,
         hotspots,
         reach_hotspots=reach_hotspots,
-        reach=reach,
+        reach_track=reach_track,
+        reach_wire=reach_wire,
         assets=assets,
     )
 
     # 6. Print the slide numbers ----------------------------------------------
-    pd.set_option("display.width", 160)
+    pd.set_option("display.width", 200)
     print(
         f"\n=== Tree-fall screening summary (OSM snapshot {info['snapshot_date']}) ==="
     )
     print(summary.to_string(index=False))
+    if sens is not None:
+        print("\nCan reach, over the sensitivity grid (min distance x min height):")
+        for layer in ("wire", "track"):
+            print(f"  {layer:5s}: {canopy.headline_range(sens, layer)}")
+        print(sens.to_string(index=False))
     print("\nTop hotspots:")
-    print(
-        (reach_hotspots if reach_hotspots is not None else hotspots)
-        .head(10)
-        .to_string(index=False)
-    )
+    print(ranked.head(10).to_string(index=False))
     print(f"\nOutputs written to {out}")
 
 

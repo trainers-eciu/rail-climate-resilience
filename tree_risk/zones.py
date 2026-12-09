@@ -177,53 +177,54 @@ def stretches_table(
     return df
 
 
+HOTSPOT_COLUMNS = [
+    "rank",
+    "segment_id",
+    "km_start",
+    "km_end",
+    "zone",
+    "length_m",
+    "lat",
+    "lon",
+    "nearest_station",
+    "location",
+    "reason",
+]
+
+
 def forest_hotspots(route, hubs, zones) -> pd.DataFrame:
+    """Longest Zone 1 stretches, then the longest Zone 2 stretches (no `location` yet)."""
     parts = []
     for zone, top in ((1, C.HOTSPOTS_ZONE1), (2, C.HOTSPOTS_ZONE2)):
         t = stretches_table(route, hubs, zones[zone])
         if t.empty:
             continue
         t.insert(3, "zone", zone)
+        t["reason"] = f"zone{zone}"
         parts.append(t.sort_values("length_m", ascending=False).head(top))
     hs = pd.concat(parts, ignore_index=True)
     hs.insert(0, "rank", range(1, len(hs) + 1))
-    return hs[
-        [
-            "rank",
-            "segment_id",
-            "km_start",
-            "km_end",
-            "zone",
-            "length_m",
-            "lat",
-            "lon",
-            "nearest_station",
-        ]
-    ]
+    return hs
+
+
+def worst_zone(zones, start_m: float, end_m: float) -> int:
+    """Worst OSM forest zone touched by a stretch."""
+    if overlap(zones[1], start_m, end_m) > 0:
+        return 1
+    return 2 if overlap(zones[2], start_m, end_m) > 0 else 3
 
 
 # ---------------------------------------------------------------- summary
 def summary_table(
-    route_len_m: float, zones: dict, reach: np.ndarray | None = None
+    route_len_m: float, zones: dict, reach_layers: dict | None = None
 ) -> pd.DataFrame:
+    """km and % per zone, plus one row per "can reach" layer (label -> stretches)."""
     rows = [{"category": "Total route", "km": route_len_m / 1000.0, "pct": 100.0}]
-    for k in (1, 2, 3):
-        km = overlap(zones[k], 0, route_len_m) / 1000.0
+    layers = {ZONE_LABELS[k]: zones[k] for k in (1, 2, 3)} | (reach_layers or {})
+    for label, iv in layers.items():
+        km = overlap(iv, 0, route_len_m) / 1000.0
         rows.append(
-            {
-                "category": ZONE_LABELS[k],
-                "km": km,
-                "pct": 100.0 * km * 1000 / route_len_m,
-            }
-        )
-    if reach is not None:
-        km = overlap(reach, 0, route_len_m) / 1000.0
-        rows.append(
-            {
-                "category": "Tree can reach the line (canopy height >= distance)",
-                "km": km,
-                "pct": 100.0 * km * 1000 / route_len_m,
-            }
+            {"category": label, "km": km, "pct": 100.0 * km * 1000 / route_len_m}
         )
     df = pd.DataFrame(rows)
     df["km"] = df["km"].round(2)

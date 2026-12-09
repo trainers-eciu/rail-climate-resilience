@@ -89,18 +89,31 @@ HOTSPOTS_ZONE2 = 10  # plus top N Zone 2 stretches
 CANOPY_TILES_URL = "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/tiles.geojson"
 CANOPY_TILE_URL = "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/{tile}.tif"
 CANOPY_RES_M = 1.0  # resampling grid in EPSG:3346
-CANOPY_SEARCH_M = (
-    50.0  # look for trees this far from the track (no tree here is taller)
-)
-MIN_TREE_HEIGHT_M = 3.0  # canopy below this is treated as shrubs / noise
-MIN_TREE_DIST_M = (
-    3.0  # canopy closer than this to the centreline is track bed: model noise
-)
-REACH_MARGIN_M = (
-    0.0  # extra safety distance: tree reaches if height >= distance + margin
-)
+# Look for trees this far from the track (no tree here is taller).
+CANOPY_SEARCH_M = 50.0
+# Main cut-offs. Canopy below MIN_TREE_HEIGHT_M is shrubs / noise; canopy closer than
+# MIN_TREE_DIST_M to the centreline is track bed, so model noise.
+MIN_TREE_HEIGHT_M = 3.0
+MIN_TREE_DIST_M = 3.0
+# Extra safety distance: a tree reaches if height >= distance + margin (track layer).
+REACH_MARGIN_M = 0.0
+# Lowest contact-wire height above the rails (conservative). A tree at horizontal
+# distance d reaches the wire if height >= sqrt(d^2 + CONTACT_WIRE_HEIGHT_M^2).
+CONTACT_WIRE_HEIGHT_M = 5.5
+# Sensitivity run: "can reach" for every combination of these cut-offs.
+SENSITIVITY_MIN_DIST_M = (3.0, 4.0, 5.0)
+SENSITIVITY_MIN_HEIGHT_M = (3.0, 5.0)
 CANOPY_WORKERS = 12  # parallel tile reads
+
+# ---------------------------------------------------------------- hotspot places
+STATION_MAX_DIST_M = 300.0  # OSM railway=station/halt this close to the route
+SETTLEMENT_CLASSES = ("city", "town", "village", "hamlet")
+HOTSPOTS_ON_MAP = 10  # numbered markers on the static map
 
 # ---------------------------------------------------------------- assets
 ASSET_CROSSING_MAX_M = 25.0  # level crossings must lie on the route
 ASSET_SUBSTATION_MAX_M = 2000.0
+# Substations count as traction substations if tagged substation=traction, or if
+# their name or operator tag matches these (case-insensitive regex, OSM values).
+TRACTION_NAME_PATTERN = "trauk"  # Lithuanian "traukos pastotė" = traction substation
+TRACTION_OPERATOR_PATTERN = "LTG|geležinkel"  # national railway operator tag

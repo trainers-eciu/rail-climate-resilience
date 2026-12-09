@@ -103,7 +103,18 @@ def test_summary_adds_up():
         2: np.array([[100.0, 300.0]]),
         3: np.array([[300.0, 2500.0]]),
     }
-    s = zones.summary_table(route_len, z, reach=np.array([[50.0, 150.0]]))
+    s = zones.summary_table(route_len, z, {"can reach": np.array([[50.0, 150.0]])})
     assert s["km"].iloc[1:4].sum() == pytest.approx(s["km"].iloc[0])
     assert s["pct"].iloc[1:4].sum() == pytest.approx(100.0)
     assert s["km"].iloc[4] == pytest.approx(0.1)
+
+
+def test_worst_zone_of_a_stretch():
+    z = {
+        1: np.array([[0.0, 10.0]]),
+        2: np.array([[10.0, 30.0]]),
+        3: np.array([[30.0, 100.0]]),
+    }
+    assert zones.worst_zone(z, 5, 40) == 1
+    assert zones.worst_zone(z, 15, 40) == 2
+    assert zones.worst_zone(z, 50, 60) == 3

@@ -1,5 +1,6 @@
 """Static PNG (for slides) and interactive HTML map."""
 
+import textwrap
 import time
 
 import contextily as ctx
@@ -16,15 +17,19 @@ import numpy as np
 import requests
 from matplotlib.artist import Artist
 from matplotlib.colors import to_rgb
-from mpl_toolkits.axes_grid1.inset_locator import inset_axes
+from matplotlib.patches import ConnectionPatch
 from shapely.geometry import box
 from shapely.ops import substring
 from zones import ZONE_LABELS
 
-ZONE_COLORS = {1: "#DC2626", 2: "#D97706", 3: "#2B6CB0"}
-REACH_COLOR = "#7E22CE"
-FOREST_COLOR, FOREST_EDGE = "#65A30D", "#4D7C0F"
+# Colour-blind-safe picks from seaborn's "colorblind" palette, checked as a set
+# (all pairs, deutan/protan and normal vision) against the light-grey basemap.
+# Zone 3 is "not flagged", so it gets a neutral grey instead of a hue.
+REACH_COLOR = "#D55E00"  # tree can reach the contact wire (vermillion)
+ZONE_COLORS = {1: "#CC78BC", 2: "#0173B2", 3: "#7F7F7F"}
+FOREST_COLOR, FOREST_EDGE = "#65A30D", "#3F6212"
 INK = "#0F172A"
+MUTED = "#475569"
 
 plt.rcParams.update(
     {
@@ -89,22 +94,83 @@ def _zone_lines(route, zones):
     return {k: stretches_gdf(route, zones[k]) for k in (1, 2, 3)}
 
 
-def static_map(path, route, hubs, zones, forest, hotspot, reach=None, data_date=""):
-    lines = _zone_lines(route, zones)
-    fig, ax = plt.subplots(figsize=(13, 8))
-    for k, lw, z in ((3, 2.4, 3), (2, 3.8, 4), (1, 4.6, 5)):
-        if not lines[k].empty:
-            lines[k].plot(ax=ax, color=ZONE_COLORS[k], linewidth=lw, zorder=z)
-    if reach is not None and len(reach):
-        stretches_gdf(route, reach).plot(
-            ax=ax, color=to_rgb(REACH_COLOR), linewidth=5.5, zorder=6
+def _clusters(ranked, route, max_gap_km: float = 8.0):
+    """Group the top hotspots that sit close together, so their numbers don't overlap."""
+    top = ranked.head(C.HOTSPOTS_ON_MAP).assign(
+        mid=lambda t: (t["km_start"] + t["km_end"]) / 2
+    )
+    top = top.sort_values("mid")
+    groups, cur = [], [top.iloc[0]]
+    for _, row in top.iloc[1:].iterrows():
+        if row["mid"] - cur[-1]["mid"] <= max_gap_km:
+            cur.append(row)
+        else:
+            groups.append(cur)
+            cur = [row]
+    groups.append(cur)
+    out = []
+    for g in groups:
+        mid_km = float(np.mean([r["mid"] for r in g]))
+        p = route.interpolate(mid_km * 1000)
+        out.append(
+            (
+                p.x,
+                p.y,
+                ",".join(str(r["rank"]) for r in sorted(g, key=lambda r: r["rank"])),
+            )
         )
+    return out
+
+
+def _caption(top) -> str:
+    """2-3 lines on the top hotspot: where, how long, tallest tree, distance, why."""
+    lines = [
+        f"#1  {top['location']}" if top.get("location") else f"#1  {top['segment_id']}"
+    ]
+    lines.append(
+        f"{top['segment_id']}, km {top['km_start']:.1f}–{top['km_end']:.1f}: "
+        f"{top['length_m']:.0f} m of track"
+    )
+    if top["reason"] == "reach_wire":
+        why = (
+            "not mapped as forest in OSM (tree belt)"
+            if top["zone"] == 3
+            else f"OSM forest Zone {top['zone']}"
+        )
+        lines.append(
+            f"Tallest tree {top['max_tree_height_m']:.0f} m, closest {top['min_tree_dist_m']:.0f} m "
+            f"from the track: can reach the wires; {why}"
+        )
+    else:
+        lines.append(f"Flagged as OSM forest Zone {top['zone']} (forest distance only)")
+    return "\n".join(
+        textwrap.fill(line, 62, subsequent_indent="    ") for line in lines
+    )
+
+
+def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_date=""):
+    """Slide map: line coloured by zone, wire-reach stretches, numbered top hotspots,
+    and a zoom on hotspot #1 with a caption. Legend and inset sit beside the map."""
+    lines = _zone_lines(route, zones)
+    reach = (
+        stretches_gdf(route, reach_wire)
+        if reach_wire is not None and len(reach_wire)
+        else None
+    )
+    fig = plt.figure(figsize=(17, 9))
+    ax = fig.add_axes((0.01, 0.07, 0.64, 0.80))
+    styles = ((3, 1.8, 3), (2, 3.4, 4), (1, 4.2, 5))
+    for k, lw, z in styles:
+        if not lines[k].empty:
+            lines[k].plot(ax=ax, color=to_rgb(ZONE_COLORS[k]), linewidth=lw, zorder=z)
+    if reach is not None:
+        reach.plot(ax=ax, color=to_rgb(REACH_COLOR), linewidth=5.5, zorder=6)
 
     hubs.plot(
         ax=ax,
         color=to_rgb(INK),
         edgecolor="white",
-        markersize=58,
+        markersize=50,
         linewidth=1.4,
         zorder=7,
     )
@@ -112,53 +178,125 @@ def static_map(path, route, hubs, zones, forest, hotspot, reach=None, data_date=
         ax.annotate(
             row["station"],
             xy=(row.geometry.x, row.geometry.y),
-            xytext=(6, 6),
+            xytext=(6, -14),
             textcoords="offset points",
-            fontsize=11,
+            fontsize=10.5,
             fontweight="bold",
             color=INK,
             bbox={
-                "boxstyle": "round,pad=0.22",
+                "boxstyle": "round,pad=0.2",
                 "fc": "white",
                 "ec": "#CBD5E1",
-                "alpha": 0.92,
+                "alpha": 0.9,
             },
             zorder=8,
         )
 
     xmin, ymin, xmax, ymax = route.bounds
-    ax.set_xlim(xmin - 26_000, xmax + 26_000)
-    ax.set_ylim(ymin - 25_000, ymax + 25_000)
+    ax.set_xlim(xmin - 20_000, xmax + 20_000)
+    ax.set_ylim(ymin - 22_000, ymax + 18_000)
+    ax.set_aspect("equal")
+
+    # Numbered markers for the top hotspots (close ones share a marker). Each marker
+    # takes the first offset that does not overlap a station label or another marker.
+    fig.draw_without_rendering()  # lay out text so extents are known
+    taken = [t.get_window_extent() for t in ax.texts]
+    offsets = (
+        (-26, -20),
+        (-26, 20),
+        (26, 20),
+        (26, -20),
+        (0, -30),
+        (0, 30),
+        (-40, 0),
+        (40, 0),
+    )
+    for x, y, label in _clusters(ranked, route):
+        for dx, dy in offsets:
+            ann = ax.annotate(
+                label,
+                xy=(x, y),
+                xytext=(dx, dy),
+                textcoords="offset points",
+                ha="center",
+                va="center",
+                fontsize=10,
+                fontweight="bold",
+                color="white",
+                bbox={"boxstyle": "round,pad=0.3", "fc": INK, "ec": "white", "lw": 1.2},
+                arrowprops={"arrowstyle": "-", "color": INK, "lw": 1.2},
+                zorder=9,
+            )
+            box_px = ann.get_window_extent().expanded(1.15, 1.3)
+            if not any(box_px.overlaps(b) for b in taken):
+                taken.append(box_px)
+                break
+            ann.remove()
+
     basemap(ax, ESRI_GRAY, 8)
 
-    # Inset: 3 x 3 km around the top hotspot
-    cx, cy = hotspot["x"], hotspot["y"]
-    half = 1_500
-    ib = (cx - half, cy - half, cx + half, cy + half)
-    gpd.GeoSeries([box(*ib)], crs=C.CALC_CRS).boundary.plot(
-        ax=ax, color=to_rgb(INK), linestyle="--", linewidth=1.3, zorder=9
+    # 50 km scale bar + north arrow (bottom right of the map)
+    mx, my = xmax - 50_000, ymin - 14_000
+    ax.plot([mx, mx + 50_000], [my, my], color=INK, linewidth=3, zorder=10)
+    ax.text(
+        mx + 25_000,
+        my + 2500,
+        "50 km",
+        ha="center",
+        fontsize=11,
+        fontweight="bold",
+        color=INK,
     )
-    ax_in = inset_axes(ax, width="32%", height="40%", loc="lower left", borderpad=1.4)
+    ax.annotate(
+        "N",
+        xy=(xmax + 12_000, my + 9000),
+        xytext=(xmax + 12_000, my - 3000),
+        ha="center",
+        va="center",
+        fontsize=11,
+        fontweight="bold",
+        color=INK,
+        arrowprops={"arrowstyle": "-|>", "lw": 2, "color": INK},
+        zorder=10,
+    )
+    ax.set_axis_off()
+
+    # Zoom on hotspot #1, beside the map, with leader lines from its box
+    top = ranked.iloc[0]
+    p = route.interpolate((top["km_start"] + top["km_end"]) * 500)
+    half = 1_500
+    ib = (p.x - half, p.y - half, p.x + half, p.y + half)
+    ax.add_patch(
+        mpatches.Rectangle(
+            (ib[0], ib[1]),
+            2 * half,
+            2 * half,
+            fill=False,
+            ec=INK,
+            lw=1.4,
+            ls="--",
+            zorder=9,
+        )
+    )
+    ax_in = fig.add_axes((0.67, 0.43, 0.31, 0.44))
     fin = forest.clip(box(*ib).buffer(200))
     if not fin.empty:
         fin.plot(
             ax=ax_in,
-            color=FOREST_COLOR,
-            alpha=0.38,
-            edgecolor=FOREST_EDGE,
-            linewidth=0.5,
+            color=to_rgb(FOREST_COLOR),
+            alpha=0.45,
+            edgecolor=to_rgb(FOREST_EDGE),
+            linewidth=0.6,
             zorder=2,
         )
-    for k, lw, z in ((3, 2.8, 3), (2, 4.0, 4), (1, 4.8, 5)):
+    for k, lw, z in styles:
         sub = lines[k].clip(box(*ib))
         if not sub.empty:
-            sub.plot(ax=ax_in, color=ZONE_COLORS[k], linewidth=lw, zorder=z)
-    if reach is not None and len(reach):
-        sub = stretches_gdf(route, reach).clip(box(*ib))
+            sub.plot(ax=ax_in, color=to_rgb(ZONE_COLORS[k]), linewidth=lw + 1, zorder=z)
+    if reach is not None:
+        sub = reach.clip(box(*ib))
         if not sub.empty:
-            sub.plot(
-                ax=ax_in, color=to_rgb(REACH_COLOR), linewidth=6, zorder=6, alpha=0.85
-            )
+            sub.plot(ax=ax_in, color=to_rgb(REACH_COLOR), linewidth=7, zorder=6)
     ax_in.set_xlim(ib[0], ib[2])
     ax_in.set_ylim(ib[1], ib[3])
     basemap(ax_in, ESRI_GRAY, 14)
@@ -170,47 +308,33 @@ def static_map(path, route, hubs, zones, forest, hotspot, reach=None, data_date=
         sp.set_visible(True)
         sp.set_edgecolor(INK)
         sp.set_linewidth(1.2)
-    ax_in.set_title(
-        f"Top hotspot: {hotspot['label']} (3 × 3 km)",
-        fontsize=10,
-        fontweight="bold",
-        pad=4,
-    )
-    sx, sy = ib[2] - 1_250, ib[1] + 250
+    sx, sy = ib[2] - 1_250, ib[1] + 260
     ax_in.plot([sx, sx + 1_000], [sy, sy], color=INK, linewidth=2.5, zorder=10)
     ax_in.text(
-        sx + 500, sy + 90, "1 km", ha="center", fontsize=9, fontweight="bold", color=INK
+        sx + 500, sy + 80, "1 km", ha="center", fontsize=9, fontweight="bold", color=INK
+    )
+    ax_in.set_title(
+        "Zoom on hotspot #1 (3 × 3 km)", fontsize=11, fontweight="bold", loc="left"
+    )
+    for corner_main, corner_in in (((ib[2], ib[3]), (0, 1)), ((ib[2], ib[1]), (0, 0))):
+        fig.add_artist(
+            ConnectionPatch(
+                xyA=corner_main,
+                coordsA=ax.transData,
+                xyB=corner_in,
+                coordsB=ax_in.transAxes,
+                color=INK,
+                lw=0.9,
+                ls="--",
+                alpha=0.7,
+                zorder=20,
+            )
+        )
+    fig.text(
+        0.67, 0.415, _caption(top), fontsize=10, color=INK, va="top", linespacing=1.5
     )
 
-    # 50 km scale bar + north arrow
-    mx, my = xmax - 35_000, ymin - 14_000
-    ax.plot([mx, mx + 50_000], [my, my], color=INK, linewidth=3, zorder=10)
-    ax.text(
-        mx + 25_000,
-        my + 3000,
-        "50 km",
-        ha="center",
-        fontsize=12,
-        fontweight="bold",
-        color=INK,
-    )
-    ax.annotate(
-        "N",
-        xy=(xmax + 22_000, my + 9000),
-        xytext=(xmax + 22_000, my - 4000),
-        ha="center",
-        va="center",
-        fontsize=11,
-        fontweight="bold",
-        color=INK,
-        arrowprops={"arrowstyle": "-|>", "lw": 2, "color": INK},
-        zorder=10,
-    )
-
-    handles: list[Artist] = [
-        mlines.Line2D([], [], color=ZONE_COLORS[k], lw=3.5, label=ZONE_LABELS[k])
-        for k in (1, 2, 3)
-    ]
+    handles: list[Artist] = []
     if reach is not None:
         handles.append(
             mlines.Line2D(
@@ -218,43 +342,70 @@ def static_map(path, route, hubs, zones, forest, hotspot, reach=None, data_date=
                 [],
                 color=REACH_COLOR,
                 lw=5,
-                label="A tree can reach the line (canopy height)",
+                label=f"A tree can reach the contact wire ({C.CONTACT_WIRE_HEIGHT_M:g} m)",
             )
         )
-    handles.append(
+    handles += [
+        mlines.Line2D([], [], color=ZONE_COLORS[k], lw=lw, label=ZONE_LABELS[k])
+        for k, lw in ((1, 4.2), (2, 3.4), (3, 1.8))
+    ]
+    handles += [
         mpatches.Patch(
             facecolor=FOREST_COLOR,
-            alpha=0.38,
+            alpha=0.6,
             edgecolor=FOREST_EDGE,
-            label="Forest / wood (OSM), inset",
-        )
-    )
-    ax.legend(
+            lw=1.2,
+            label="Forest / wood (OSM), in the zoom",
+        ),
+        mlines.Line2D(
+            [],
+            [],
+            ls="none",
+            marker="s",
+            ms=11,
+            mfc=INK,
+            mec="white",
+            label=f"Top {C.HOTSPOTS_ON_MAP} hotspots (rank, see hotspots.csv)",
+        ),
+    ]
+    fig.legend(
         handles=handles,
-        loc="upper right",
-        title="Tree-fall screening",
-        title_fontsize=12,
+        loc="upper left",
+        bbox_to_anchor=(0.67, 0.30),
         fontsize=10,
+        title="Tree-fall screening",
+        title_fontsize=11,
+        alignment="left",
+        frameon=False,
     )
 
-    ax.set_axis_off()
     km = route.length / 1000
-    ax.set_title(
-        "Vilnius–Klaipėda mainline: tree-fall risk screening\n"
-        f"{' – '.join(hubs['station'])} ({km:.1f} km route)",
-        loc="left",
-        pad=12,
+    fig.text(
+        0.01,
+        0.955,
+        "Railway line: tree-fall risk screening",
+        fontsize=16,
+        fontweight="bold",
+        color=INK,
     )
     fig.text(
         0.01,
+        0.915,
+        f"{' – '.join(hubs['station'])} ({km:.1f} km route)",
+        fontsize=12,
+        color=INK,
+    )
+    fig.text(
         0.01,
-        f"Screening only: OSM forest outlines are approximate; Zone 1 needs a field check. "
+        0.015,
+        "Screening only: OSM forest outlines are approximate and the canopy model has metre-level "
+        "errors; every flagged stretch needs a field check. "
         f"Data: © OpenStreetMap contributors (Geofabrik extract {data_date})"
         + ("; canopy height: Meta/WRI 2024, CC BY 4.0." if reach is not None else "."),
-        fontsize=8,
-        color="#475569",
+        fontsize=8.5,
+        color=MUTED,
     )
-    fig.savefig(path, dpi=200, bbox_inches="tight")
+    fig.savefig(path, dpi=200)
     plt.close(fig)
 
 
@@ -267,7 +418,8 @@ def web_map(
     segments,
     hotspots,
     reach_hotspots=None,
-    reach=None,
+    reach_track=None,
+    reach_wire=None,
     assets=None,
 ):
     m = folium.Map(location=[55.45, 23.40], zoom_start=8, tiles=None)
@@ -326,19 +478,29 @@ def web_map(
         ).add_to(fg)
         fg.add_to(m)
 
-    if reach is not None and len(reach):
-        r = stretches_gdf(route, reach)
+    reach_layers = (
+        (
+            "A tree can reach the track (height >= distance)",
+            reach_track,
+            {"color": REACH_COLOR, "weight": 4, "opacity": 0.9, "dashArray": "6 6"},
+            False,
+        ),
+        (
+            f"A tree can reach the contact wire ({C.CONTACT_WIRE_HEIGHT_M:g} m)",
+            reach_wire,
+            {"color": REACH_COLOR, "weight": 8, "opacity": 0.85},
+            True,
+        ),
+    )
+    for name, iv, style, show in reach_layers:
+        if iv is None or not len(iv):
+            continue
+        r = stretches_gdf(route, iv)
         r["length_m"] = r["length_m"].round(1)
-        fg = folium.FeatureGroup(
-            name="A tree can reach the line (canopy height)", show=True
-        )
+        fg = folium.FeatureGroup(name=name, show=show)
         folium.GeoJson(
             r.to_crs(C.EXPORT_CRS),
-            style_function=lambda _: {
-                "color": REACH_COLOR,
-                "weight": 8,
-                "opacity": 0.8,
-            },
+            style_function=lambda _, st=style: st,
             tooltip=folium.GeoJsonTooltip(fields=["km_start", "km_end", "length_m"]),
         ).add_to(fg)
         fg.add_to(m)
@@ -361,10 +523,12 @@ def web_map(
         fg.add_to(m)
 
     hotspot_layer(
-        hotspots, "Hotspots: forest distance", "#FDE047", reach_hotspots is None
+        hotspots, "Hotspots: forest distance", ZONE_COLORS[1], reach_hotspots is None
     )
     if reach_hotspots is not None:
-        hotspot_layer(reach_hotspots, "Hotspots: tree can reach", "#F0ABFC", True)
+        hotspot_layer(
+            reach_hotspots, "Hotspots: tree can reach the wires", REACH_COLOR, True
+        )
 
     if assets is not None and not assets.empty:
         fg = folium.FeatureGroup(

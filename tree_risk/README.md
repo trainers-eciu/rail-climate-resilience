@@ -1,9 +1,7 @@
 # Tree-fall risk layer: Vilnius–Klaipėda mainline
 
-Team 🚂ers, ECIU × LTG climate resilience challenge. Owner: M.
-
-A **screening** of where trees threaten the 25 kV overhead line on the
-Vilnius–Klaipėda mainline. The line is cut into 1 km segments with stable IDs
+A **screening** of where trees threaten the 25 kV overhead line of a railway line,
+here the Vilnius–Klaipėda mainline. The line is cut into 1 km segments with stable IDs
 (`VK-000` … `VK-376`) that the weather/alert engine (S) and the dashboard (L)
 join on.
 
@@ -61,29 +59,44 @@ stretches already cleared since then will still show as "can reach".
    Zones are kept as exact stretches along the track (km from Vilnius), so the zone
    lengths add up to the route length.
 3. **Segments.** 1 km from the Vilnius end. The last segment is shorter.
-4. **Tree can reach (final).** For every canopy cell ≥ 3 m tall, between 3 m
-   (closer is track bed, so canopy there is model noise) and 50 m from the track, the tree **can reach** the line if `height ≥ distance to the track
-   centreline` (+ `REACH_MARGIN_M`, default 0). A tree of height *h* at distance *d*
-   can hit the track over a stretch of 2·√(h² − d²) around it. The union of those
-   stretches is the "can reach" layer, and `reach_m` is its length per segment.
-5. **Assets (final).** OSM `railway=level_crossing` / `railway=crossing` within
-   25 m of the route, and traction substations within 2 km
-   (`power=substation` + `substation=traction`, a name containing "trauk…", or
-   operator LTG / "geležinkel…").
+4. **Tree can reach (final).** Every canopy cell ≥ 3 m tall, between 3 m (closer
+   is track bed, so canopy there is model noise) and 50 m from the track centreline,
+   is a tree of height *h* at horizontal distance *d*. Two layers:
+   - **Track:** the tree can reach the track if `h ≥ d` (+ `REACH_MARGIN_M`, default
+     0). It can hit a stretch of 2·√(h² − d²) around it. Fields `tree_can_reach`, `reach_m`.
+   - **Contact wire (headline):** the wire hangs `CONTACT_WIRE_HEIGHT_M = 5.5` m above
+     the rails (the lowest height, so conservative). The tree reaches it if
+     `h ≥ √(d² + 5.5²)`, over a stretch of 2·√(h² − d² − 5.5²). Fields
+     `tree_can_reach_wire`, `reach_wire_m`. `hotspots.csv` is ranked on this layer.
+
+   The union of those stretches is each layer; per segment it is cut to the segment.
+5. **Sensitivity (final).** Both layers are recomputed for every minimum distance
+   in {3, 4, 5} m × minimum height in {3, 5} m (`output/sensitivity.csv`). The main
+   outputs use 3 m / 3 m, and the headline is given as the range over the grid.
+6. **Hotspot places.** `location` names the OSM `railway=station`/`halt` on each side
+   of the stretch (within 300 m of the route, not only the 8 hubs) and the nearest
+   settlement (`place=city/town/village/hamlet`), e.g. "between Kaišiadorys and
+   Gaižiūnai, near Livintai". `reason` says why it is listed: `reach_wire`,
+   `reach_track`, `zone1` or `zone2`.
+7. **Assets (final).** OSM `railway=level_crossing` / `railway=crossing` within
+   25 m of the route, and traction substations within 2 km (`power=substation` +
+   `substation=traction`, or a name / operator tag matching the patterns in
+   `config.py`).
 
 ## Outputs (`output/`)
 
 | File | What |
 |---|---|
 | `segments.geojson` | **Main shared file.** One LineString per 1 km segment, WGS84. |
-| `hotspots.csv` | Top exact stretches. Final run: ranked on "tree can reach". Draft: Zone 1 (top 20) + Zone 2 (top 10). |
+| `hotspots.csv` | Top exact stretches. Final run: top 20 on "a tree can reach the contact wire". Draft: Zone 1 (top 20) + Zone 2 (top 10). |
 | `hotspots_forest_distance.csv` | Final run only: the draft-style Zone 1/2 ranking, for comparison. |
-| `summary.csv` | Total length, km and % per zone (+ "can reach" in the final run). For the slides. |
+| `summary.csv` | Total length, km and % per zone, plus both "can reach" layers in the final run. For the slides. |
+| `sensitivity.csv` | Final run only: "can reach" per cut-off combination and layer. Columns `min_dist_m, min_height_m, layer, reach_km, reach_pct, n_segments, top5_segment_ids`. |
 | `assets.geojson` | Final run only: level crossings and traction substations, WGS84 points. |
-| `corridor_forest_risk_map.png` | Static map for slides (inset = top hotspot). |
+| `corridor_forest_risk_map.png` | Static map for slides: colour-blind-safe colours, numbered top 10 hotspots, zoom and caption for #1. |
 | `corridor_risk_map.html` | Interactive map: segments, zones, reach stretches, hotspots, assets, forest. |
 | `routing_junction_check.png` | Routed line vs OSM tracks at each hub. |
-| `route_legs.csv`, `hubs.geojson` | Leg lengths and hub km positions. |
+| `route_legs.csv`, `hubs.geojson` | Leg lengths; hub stations with `station, km` (the dashboard uses these for place names). |
 | `run_info.json`, `osm_download_info.json`, `canopy_dataset.json` | Provenance. |
 
 ### `segments.geojson` fields
@@ -100,16 +113,21 @@ stretches already cleared since then will still show as "can reach".
 | `min_forest_dist_m` | float | closest distance from the segment to OSM forest/wood. **Capped at 500** (= no forest within 500 m). |
 | `nearest_station` | text | nearest of the 8 hub stations, measured along the track |
 | `max_tree_height_m` | float | *final:* tallest canopy cell within 50 m of the segment |
-| `tree_can_reach` | bool | *final:* true if any tree is at least as tall as its distance to the line |
-| `reach_m` | float | *final:* metres of the segment a falling tree can reach |
+| `tree_can_reach` | bool | *final:* true if a tree is at least as tall as its distance to the track |
+| `reach_m` | float | *final:* metres of the segment's track a falling tree can reach |
+| `tree_can_reach_wire` | bool | *final:* true if a tree can reach the contact wire (5.5 m above the rails) |
+| `reach_wire_m` | float | *final:* metres of the segment's contact wire a falling tree can reach (≤ `reach_m`) |
 
 ### `hotspots.csv` columns
 
-`rank, segment_id, km_start, km_end, zone, length_m, lat, lon, nearest_station`.
-`segment_id`, `lat` and `lon` refer to the stretch midpoint. A stretch can run
-past a segment boundary. In the final run `zone` is the worst OSM zone that the
-stretch touches, and two extra columns are added: `max_tree_height_m` and
-`min_tree_dist_m`.
+`rank, segment_id, km_start, km_end, zone, length_m, lat, lon, nearest_station,
+location, reason`. `segment_id`, `lat`, `lon` and `location` refer to the stretch
+midpoint. A stretch can run past a segment boundary. In the final run `zone` is the
+worst OSM zone that the stretch touches, and two extra columns are added:
+`max_tree_height_m` and `min_tree_dist_m` (horizontal distance to the track).
+
+**A `reach_wire` hotspot in Zone 3 is a finding, not an error.** It is a line of trees
+along the track that OSM does not map as forest, so only the canopy data sees it.
 
 ### `assets.geojson` fields
 
@@ -127,18 +145,25 @@ Routed length **376.5 km** (legs in `output/route_legs.csv`). There are no gap b
 | Zone 1: within 6 m of forest | 5.14 | 1.4 % |
 | Zone 2: 6–10 m from forest | 26.09 | 6.9 % |
 | Zone 3: outside the 10 m buffer | 345.31 | 91.7 % |
-| **A tree can reach the line** (canopy height ≥ distance) | **17.79** | **4.7 %** |
+| A tree can reach the track (height ≥ distance) | 17.79 | 4.7 % |
+| **A tree can reach the contact wire (5.5 m)** | **12.03** | **3.2 %** |
 
-- "Can reach" covers 3.5× more track than Zone 1, and 98 of the 174
-  "can reach" segments are in Zone 3. Most of the reach comes from **tree belts
-  and trees that OSM does not map as forest**. The top two stretches (VK-078 and
-  VK-174, ~300–380 m each) were checked against satellite imagery: both are lines of
-  trees right along the track.
-- Many reach stretches have their closest tree at 3–4 m (the cut-off). Those are
-  edge-of-cutting trees, and the canopy model is least certain there.
-- `assets.geojson`: 122 road level crossings and 199 pedestrian crossings on the
-  route, but only **2 traction substations** (Linkaičiai VK-188, Tarvainiai VK-304),
-  because OSM tags very few of them.
+Over the sensitivity grid (minimum distance 3–5 m × minimum height 3–5 m):
+
+- **contact wire: 11.96–12.03 km (3.18–3.20 %)**
+- track: 17.57–17.79 km (4.67–4.72 %)
+
+The range is narrow because the reach is carried by tall trees. A crown that touches
+the 3 m cut-off also covers cells at 4–6 m, which still reach, and trees of 3–5 m
+hardly ever reach the wire anyway. The same top 5 segments lead in every combination.
+
+- The wire layer flags 142 segments, 77 of them in Zone 3: most of the risk is in
+  **tree belts and single trees that OSM does not map as forest**. Hotspot #1 (VK-078,
+  between Kaišiadorys and Gaižiūnai) and the VK-173–175 stretches near Baisogala were
+  checked on satellite imagery: both are lines of trees right next to the track.
+- 4 of the top 20 wire hotspots have their closest tree at the 3 m cut-off.
+- `assets.geojson`: 122 road level crossings, 199 pedestrian crossings and only
+  **2 traction substations** (VK-188, VK-304).
 
 ## Fixes made to the original notebook (Part 1)
 
@@ -170,10 +195,10 @@ Routed length **376.5 km** (legs in `output/route_legs.csv`). There are no gap b
   ~4–5 m away, so on that side trees are slightly closer to the second line's
   wires than computed. To be conservative, set `REACH_MARGIN_M` to a negative value
   (e.g. −2.5), or compute per track later.
-- "Distance to the line" uses the track centreline and ignores the wire height
-  (~5.5–6.5 m). That overstates reach a little, which is conservative.
+- Distances are measured from the track centreline. The wire layer adds the 5.5 m
+  wire height but ignores sideways offset of the wire and the sag between masts.
 - The canopy model can also report height for non-tree objects (buildings, masts),
   and its typical error is a few metres.
-- Only a handful of substations are tagged as traction substations in OSM, so
-  `assets.geojson` is incomplete for substations. Ask LTG for the real list.
+- Open data limit: only 2 traction substations are tagged in OSM, so
+  `assets.geojson` is incomplete for substations.
 - The Zone 1/2 hotspots depend on how carefully OSM forest edges were drawn.
