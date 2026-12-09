@@ -33,10 +33,15 @@ def hours_after(time: pd.Timestamp, forecast_run: pd.Timestamp) -> float:
     return max(0.0, (time - forecast_run).total_seconds() / 3600)
 
 
+def alert_window_end(forecast_run: pd.Timestamp) -> pd.Timestamp:
+    """First hour after the alert window, ALERT_WINDOW_H hours after the run's hour"""
+    return forecast_run.floor("h") + pd.Timedelta(hours=config.ALERT_WINDOW_H)
+
+
 def alert_window(hourly: pd.DataFrame, forecast_run: pd.Timestamp) -> pd.DataFrame:
     """Rows from the forecast run's hour up to ALERT_WINDOW_H hours later"""
     start = forecast_run.floor("h")
-    end = start + pd.Timedelta(hours=config.ALERT_WINDOW_H)
+    end = alert_window_end(forecast_run)
     return hourly[(hourly["time"] >= start) & (hourly["time"] < end)]
 
 
@@ -84,9 +89,10 @@ def heat_alerts(hourly: pd.DataFrame, forecast_run: pd.Timestamp) -> list[dict]:
 
     LHMT official criteria: a day with max air at or above HEAT_DAY_MIN_C is hazardous
     ("karštis"). When HEATWAVE_MIN_DAYS or more such days follow each other, every day of
-    that run is severe ("kaitra"). This needs more than 72 h of data, so it uses every
-    fetched day. Days before the forecast run's date only count towards a run (so a
-    heatwave already under way stays severe), they get no alert rows themselves.
+    that run is severe ("kaitra"). Every fetched day counts towards a run, so a heatwave
+    already under way, or one that goes on beyond 72 h, is still severe. Alert rows,
+    like for the other hazards, only cover days whose first hot hour lies within the
+    ALERT_WINDOW_H window.
     """
     days = hourly.groupby(hourly["time"].dt.date)["air_temp_c"].max()
     hot_dates = [
@@ -110,6 +116,8 @@ def heat_alerts(hourly: pd.DataFrame, forecast_run: pd.Timestamp) -> list[dict]:
             first_hour = day.loc[
                 day["air_temp_c"] >= config.HEAT_DAY_MIN_C, "time"
             ].iloc[0]
+            if first_hour >= alert_window_end(forecast_run):
+                continue
             alerts.append(
                 {
                     "date": date,

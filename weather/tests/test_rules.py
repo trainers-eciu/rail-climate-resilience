@@ -42,18 +42,24 @@ def test_two_hot_days_are_hazardous():
 
 def test_three_hot_days_in_a_row_are_a_severe_heatwave():
     hourly = calm_hourly()
-    set_hot_days(hourly, [2, 3, 4])
+    set_hot_days(hourly, [0, 1, 2])
     alerts = rules.point_alerts(hourly, FORECAST_RUN, "inland")
     assert alerts["rule"].tolist() == ["kaitra_3day"] * 3
     assert set(alerts["level"]) == {config.LEVEL_SEVERE}
 
 
-def test_heat_uses_days_beyond_the_72_hour_window():
+def test_heat_rows_stay_in_72_hours_but_later_days_count():
+    hourly = calm_hourly()
+    set_hot_days(hourly, [2, 3, 4])
+    alerts = rules.point_alerts(hourly, FORECAST_RUN, "inland")
+    assert alerts["rule"].tolist() == ["kaitra_3day"]
+    assert alerts["lead_time_h"].tolist() == [2 * 24 + 15]
+
+
+def test_heat_beyond_72_hours_gives_no_rows():
     hourly = calm_hourly()
     set_hot_days(hourly, [4, 5, 6])
-    alerts = rules.point_alerts(hourly, FORECAST_RUN, "inland")
-    assert len(alerts) == 3
-    assert alerts["lead_time_h"].min() == 4 * 24 + 15
+    assert rules.point_alerts(hourly, FORECAST_RUN, "inland").empty
 
 
 def test_hot_days_with_a_gap_are_not_a_heatwave():
