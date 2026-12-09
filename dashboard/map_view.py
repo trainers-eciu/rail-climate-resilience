@@ -1,0 +1,197 @@
+"""Folium map of the line: priority, tree risk layers, hotspots, forecast points and assets"""
+
+import folium
+import geopandas as gpd
+import pandas as pd
+from branca.element import MacroElement, Template
+
+import config
+from places import Stations, point_label
+
+LAYER_PRIORITY = "Priority (weather alert and tree risk)"
+LAYER_REACH_WIRE = "Trees tall enough to hit the wires"
+LAYER_REACH_TRACK = "Trees tall enough to fall on the track"
+LAYER_ZONES = "Forest within 10 m of the track"
+LAYER_HOTSPOTS = "Top tree hotspots"
+LAYER_POINTS = "Forecast points"
+LAYER_ASSETS = "Level crossings and substations"
+
+LAYER_EXPLANATIONS = {
+    LAYER_PRIORITY: "The line coloured by what to do now, from the weather alerts and the "
+    "tree risk on each 1 km stretch. Shown at start.",
+    LAYER_REACH_WIRE: "Stretches where at least one tree is tall enough to hit the overhead "
+    "wires if it falls. This is the main tree risk.",
+    LAYER_REACH_TRACK: "Stretches where a tree is tall enough to block the track, even if "
+    "it cannot reach the wires.",
+    LAYER_ZONES: "Mapped forest within 6 m (Zone 1) or 6 to 10 m (Zone 2) of the track. "
+    "Many risky trees stand in tree belts that are not mapped as forest, so this layer "
+    "misses some risk.",
+    LAYER_HOTSPOTS: "The longest stretches where trees can hit the wires, ranked.",
+    LAYER_POINTS: "Places where the weather forecast is taken. Each covers the nearby line.",
+    LAYER_ASSETS: "Road level crossings and traction substations near the line "
+    "(substations are incomplete in open data).",
+}
+
+LEGEND_TEMPLATE = """
+{% macro html(this, kwargs) %}
+<div style="position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: white;
+     padding: 8px 12px; border: 1px solid #D0D3D4; border-radius: 6px;
+     font: 12px Arial, sans-serif; line-height: 18px;">
+ROWS
+</div>
+{% endmacro %}
+"""
+
+
+def legend_row(colour: str, weight: int, label: str) -> str:
+    swatch = (
+        f'<span style="display: inline-block; width: 26px; margin-right: 6px; '
+        f'vertical-align: middle; border-top: {weight}px solid {colour};"></span>'
+    )
+    return f"{swatch}{label}<br>"
+
+
+def add_legend(fmap: folium.Map) -> None:
+    """Static legend in the lower left corner, with the same colours and widths as the lines"""
+    rows = ["<b>Priority</b><br>"]
+    for label, colour in config.PRIORITY_COLOURS.items():
+        rows.append(legend_row(colour, config.PRIORITY_LINE_WEIGHTS[label], label))
+    rows.append("<b>Extra layers</b> (switch on top right)<br>")
+    weight = config.LAYER_LINE_WEIGHT
+    rows.append(legend_row(config.REACH_WIRE_COLOUR, weight, "Trees can hit the wires"))
+    rows.append(
+        legend_row(config.REACH_TRACK_COLOUR, weight, "Trees can fall on the track")
+    )
+    rows.append(
+        legend_row(config.ZONE_COLOURS[1], weight, "Forest within 6 m (Zone 1)")
+    )
+    rows.append(legend_row(config.ZONE_COLOURS[2], weight, "Forest 6 to 10 m (Zone 2)"))
+    legend = MacroElement()
+    legend._template = Template(LEGEND_TEMPLATE.replace("ROWS", "".join(rows)))
+    fmap.get_root().add_child(legend)
+
+
+def style_from_properties(feature: dict) -> dict:
+    """Folium style read from each feature's colour and weight columns"""
+    properties = feature["properties"]
+    return {
+        "color": properties["colour"],
+        "weight": properties["weight"],
+        "opacity": 0.9,
+    }
+
+
+def add_line_layer(
+    fmap: folium.Map,
+    lines: gpd.GeoDataFrame,
+    name: str,
+    tooltip: dict[str, str],
+    show: bool,
+) -> None:
+    """Add lines with colour and weight columns as one switchable layer, tooltip maps column to label"""
+    layer = folium.FeatureGroup(name=name, show=show)
+    columns = list(tooltip) + ["colour", "weight", "geometry"]
+    folium.GeoJson(
+        lines[columns],
+        style_function=style_from_properties,
+        tooltip=folium.GeoJsonTooltip(
+            fields=list(tooltip), aliases=list(tooltip.values())
+        ),
+    ).add_to(layer)
+    layer.add_to(fmap)
+
+
+def add_point_layer(
+    fmap: folium.Map, points: pd.DataFrame, name: str, colour: str
+) -> None:
+    """Add points with lat, lon and label columns as one switchable layer, hidden at start"""
+    layer = folium.FeatureGroup(name=name, show=False)
+    for point in points.to_dict("records"):
+        folium.CircleMarker(
+            location=[point["lat"], point["lon"]],
+            radius=6,
+            color=colour,
+            fill=True,
+            fill_opacity=0.8,
+            tooltip=point["label"],
+        ).add_to(layer)
+    layer.add_to(fmap)
+
+
+def coloured(lines: gpd.GeoDataFrame, colour: str) -> gpd.GeoDataFrame:
+    lines = lines.copy()
+    lines["colour"] = colour
+    lines["weight"] = config.LAYER_LINE_WEIGHT
+    return lines
+
+
+def risk_map(
+    segments: gpd.GeoDataFrame,
+    hotspots: pd.DataFrame,
+    weather_points: pd.DataFrame,
+    assets: gpd.GeoDataFrame,
+    stations: Stations,
+) -> folium.Map:
+    """
+    Map with one layer per risk view, the priority layer shown at start.
+
+    `segments` needs the columns place, priority, alerts and forest_zone next to the
+    input columns.
+    """
+    fmap = folium.Map(tiles="OpenStreetMap")
+    min_lon, min_lat, max_lon, max_lat = segments.total_bounds
+    fmap.fit_bounds([[min_lat, min_lon], [max_lat, max_lon]])
+    tooltip = {
+        "place": "Place",
+        "priority": "Priority",
+        "alerts": "Alerts",
+        "forest_zone": "Forest",
+        "reach_wire_m": "Trees can hit the wires over (m)",
+        "segment_id": "Ref",
+    }
+
+    by_priority = segments.copy()
+    by_priority["colour"] = by_priority["priority"].map(config.PRIORITY_COLOURS)
+    by_priority["weight"] = by_priority["priority"].map(config.PRIORITY_LINE_WEIGHTS)
+    add_line_layer(fmap, by_priority, LAYER_PRIORITY, tooltip, show=True)
+
+    wire = coloured(segments[segments["tree_can_reach_wire"]], config.REACH_WIRE_COLOUR)
+    add_line_layer(fmap, wire, LAYER_REACH_WIRE, tooltip, show=False)
+    track = coloured(segments[segments["tree_can_reach"]], config.REACH_TRACK_COLOUR)
+    add_line_layer(fmap, track, LAYER_REACH_TRACK, tooltip, show=False)
+    zones = coloured(segments[segments["worst_zone"] < 3], "")
+    zones["colour"] = zones["worst_zone"].map(config.ZONE_COLOURS)
+    add_line_layer(fmap, zones, LAYER_ZONES, tooltip, show=False)
+
+    hotspot_points = hotspots.copy()
+    hotspot_points["label"] = [
+        f"Hotspot {row['rank']}: {row['location']}. Trees up to "
+        f"{row['max_tree_height_m']:.0f} m tall can hit the wires over {row['length_m']:.0f} m."
+        for row in hotspot_points.to_dict("records")
+    ]
+    add_point_layer(fmap, hotspot_points, LAYER_HOTSPOTS, config.REACH_WIRE_COLOUR)
+
+    points = weather_points.copy()
+    points["label"] = [
+        f"Forecast point {point_label(stations, km)}"
+        if stations
+        else f"Forecast point near {name}"
+        for km, name in zip(points["km_from_vilnius"], points["name"])
+    ]
+    add_point_layer(fmap, points, LAYER_POINTS, config.MUTED_GREY)
+
+    shown_assets = assets[
+        assets["asset_type"].isin(["level_crossing", "traction_substation"])
+    ]
+    asset_points = pd.DataFrame(
+        {
+            "lat": shown_assets.geometry.y,
+            "lon": shown_assets.geometry.x,
+            "label": shown_assets["asset_type"].str.replace("_", " ").str.capitalize(),
+        }
+    )
+    add_point_layer(fmap, asset_points, LAYER_ASSETS, config.BRAND_BLACK)
+
+    folium.LayerControl(collapsed=False).add_to(fmap)
+    add_legend(fmap)
+    return fmap

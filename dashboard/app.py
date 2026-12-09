@@ -1,17 +1,25 @@
 """Streamlit dashboard: where on the line is the risk right now, and what to do about it"""
 
-import folium
+from operator import itemgetter
+
 import geopandas as gpd
-import matplotlib.dates as mdates
-import matplotlib.pyplot as plt
 import pandas as pd
-import seaborn as sns
 import streamlit as st
 from streamlit_folium import st_folium
 
 import config
+from charts import gust_chart, rain_chart, temperature_chart
 from inspection import inspection_status
 from loader import DashboardData, load_data
+from map_view import LAYER_EXPLANATIONS, risk_map
+from places import (
+    Stations,
+    distance_label,
+    point_label,
+    range_label,
+    stations_from_table,
+    stretch,
+)
 from priority import (
     HAZARD_LABELS,
     LEVEL_LABELS,
@@ -21,10 +29,17 @@ from priority import (
     alert_table,
     consecutive_runs,
     segment_priority,
-    stretch_labels,
 )
 
-TIME_FORMAT = "%d %b %Y %H:%M"
+DAY_FORMAT = "%a %d %b"
+TIME_FORMAT = "%a %d %b, %H:%M"
+ZONE_TEXT = {
+    1: "within 6 m (Zone 1)",
+    2: "6 to 10 m (Zone 2)",
+    3: "outside the 10 m buffer",
+}
+CARD_COLUMNS = 2
+OVERVIEW_TOP_ACTIONS = 4
 
 
 @st.cache_data
@@ -32,55 +47,8 @@ def cached_data() -> DashboardData:
     return load_data(config.DATA_DIR)
 
 
-def style_from_properties(feature: dict) -> dict:
-    """Folium style read from each feature's colour and weight columns"""
-    properties = feature["properties"]
-    return {
-        "color": properties["colour"],
-        "weight": properties["weight"],
-        "opacity": 0.9,
-    }
-
-
-def add_line_layer(
-    fmap: folium.Map,
-    lines: gpd.GeoDataFrame,
-    name: str,
-    tooltip: dict[str, str],
-    show: bool,
-) -> None:
-    """Add lines with colour and weight columns as one switchable layer, tooltip maps column to label"""
-    layer = folium.FeatureGroup(name=name, show=show)
-    columns = list(tooltip) + ["colour", "weight", "geometry"]
-    folium.GeoJson(
-        lines[columns],
-        style_function=style_from_properties,
-        tooltip=folium.GeoJsonTooltip(
-            fields=list(tooltip), aliases=list(tooltip.values())
-        ),
-    ).add_to(layer)
-    layer.add_to(fmap)
-
-
-def add_point_layer(
-    fmap: folium.Map, points: pd.DataFrame, name: str, colour: str
-) -> None:
-    """Add points with lat, lon and label columns as one switchable layer, hidden at start"""
-    layer = folium.FeatureGroup(name=name, show=False)
-    for point in points.to_dict("records"):
-        folium.CircleMarker(
-            location=[point["lat"], point["lon"]],
-            radius=6,
-            color=colour,
-            fill=True,
-            fill_opacity=0.8,
-            tooltip=point["label"],
-        ).add_to(layer)
-    layer.add_to(fmap)
-
-
 def alert_summary(prioritised_alerts: pd.DataFrame) -> pd.Series:
-    """Short text per segment, e.g. "Wind gusts: Severe, from 34 h" """
+    """Short text per segment, e.g. "Wind gusts: Severe, in 34 h" """
     per_hazard = (
         prioritised_alerts.groupby(["segment_id", "hazard"])
         .agg(level=("level", "max"), lead_time_h=("lead_time_h", "min"))
@@ -88,236 +56,199 @@ def alert_summary(prioritised_alerts: pd.DataFrame) -> pd.Series:
     )
     per_hazard["text"] = [
         f"{HAZARD_LABELS[row['hazard']]}: {LEVEL_LABELS[row['level']]}, "
-        f"from {round(row['lead_time_h'])} h"
+        f"in {round(row['lead_time_h'])} h"
         for row in per_hazard.to_dict("records")
     ]
     return per_hazard.groupby("segment_id")["text"].agg("; ".join)
 
 
-def risk_map(data: DashboardData, segments: gpd.GeoDataFrame) -> folium.Map:
-    fmap = folium.Map(tiles="OpenStreetMap")
-    min_lon, min_lat, max_lon, max_lat = segments.total_bounds
-    fmap.fit_bounds([[min_lat, min_lon], [max_lat, max_lon]])
-    tooltip = {
-        "segment_id": "Segment",
-        "nearest_station": "Nearest station",
-        "priority": "Priority",
-        "alerts": "Alerts",
-        "worst_zone": "Forest zone",
-        "reach_wire_m": "Trees reach wires (m)",
-    }
-
-    by_priority = segments.copy()
-    by_priority["colour"] = by_priority["priority"].map(config.PRIORITY_COLOURS)
-    by_priority["weight"] = by_priority["priority"].map(config.PRIORITY_LINE_WEIGHTS)
-    add_line_layer(fmap, by_priority, "Priority", tooltip, show=True)
-
-    wire = segments[segments["tree_can_reach_wire"]].copy()
-    wire["colour"] = config.REACH_WIRE_COLOUR
-    wire["weight"] = 6
-    add_line_layer(fmap, wire, "Trees can reach the wires", tooltip, show=False)
-
-    track = segments[segments["tree_can_reach"]].copy()
-    track["colour"] = config.REACH_TRACK_COLOUR
-    track["weight"] = 6
-    add_line_layer(fmap, track, "Trees can reach the track", tooltip, show=False)
-
-    zones = segments[segments["worst_zone"] < 3].copy()
-    zones["colour"] = zones["worst_zone"].map(config.ZONE_COLOURS)
-    zones["weight"] = 6
-    add_line_layer(fmap, zones, "Forest zones 1 and 2", tooltip, show=False)
-
-    hotspots = data.hotspots.copy()
-    hotspots["label"] = [
-        f"#{row['rank']} {row['location']}: trees reach the wires over {row['length_m']:.0f} m"
-        f" ({row['segment_id']})"
-        for row in hotspots.to_dict("records")
+def segment_places(segments: pd.DataFrame, stations: Stations) -> list[str]:
+    if not stations:
+        return [f"near {name}" for name in segments["nearest_station"]]
+    return [
+        range_label(stations, start, end)
+        for start, end in zip(segments["km_start"], segments["km_end"])
     ]
-    add_point_layer(fmap, hotspots, "Tree hotspots", config.REACH_WIRE_COLOUR)
-
-    points = data.weather_points.copy()
-    points["label"] = points["point_id"] + ": " + points["name"]
-    add_point_layer(fmap, points, "Forecast points", "#0173b2")
-
-    assets = data.assets[
-        data.assets["asset_type"].isin(["level_crossing", "traction_substation"])
-    ]
-    asset_points = pd.DataFrame(
-        {
-            "lat": assets.geometry.y,
-            "lon": assets.geometry.x,
-            "label": assets["asset_type"].str.replace("_", " ").str.capitalize(),
-        }
-    )
-    add_point_layer(fmap, asset_points, "Level crossings and substations", "#000000")
-
-    folium.LayerControl(collapsed=False).add_to(fmap)
-    return fmap
 
 
-def inspection_table(status: pd.DataFrame, segments: gpd.GeoDataFrame) -> pd.DataFrame:
+def capitalised(text: str) -> str:
+    return text[0].upper() + text[1:]
+
+
+def action_card(action: dict) -> None:
+    priority = action["Priority"]
+    with st.container(border=True):
+        st.badge(priority, color=config.PRIORITY_BADGE_COLOURS[priority])
+        st.markdown(
+            f"**{action['Hazard']} ({action['Level'].lower()})**  \n"
+            f"{capitalised(action['Place'])}"
+        )
+        st.write(action["Suggested action"])
+        st.caption(
+            f"Starts {action['Starts'].strftime(TIME_FORMAT)} (in {action['Lead time (h)']} h), "
+            f"until {action['Until'].strftime(DAY_FORMAT)}. {action['Length (km)']} km of line "
+            f"around {action['Lat']}, {action['Lon']}. Ref {action['Ref']}"
+        )
+
+
+def card_grid(items: list[dict], draw_card) -> None:
+    """Draw cards in rows of CARD_COLUMNS"""
+    for start in range(0, len(items), CARD_COLUMNS):
+        columns = st.columns(CARD_COLUMNS)
+        for column, item in zip(columns, items[start : start + CARD_COLUMNS]):
+            with column:
+                draw_card(item)
+
+
+def priority_cell_style(cell: object) -> str:
+    """CSS for the priority cell of the full action table"""
+    priority = str(cell)
+    colour = config.PRIORITY_COLOURS.get(priority, config.BRAND_GREY)
+    text = "white" if priority in ("Act now", "Prepare", "Watch") else "black"
+    return f"background-color: {colour}; color: {text}; font-weight: bold"
+
+
+def inspection_items(
+    status: pd.DataFrame, segments: pd.DataFrame, stations: Stations
+) -> list[dict]:
     """Flagged segments grouped into stretches that share the same runs and event end"""
     flagged = status[status["inspect"]].copy()
     flagged["position"] = flagged.index
-    rows = []
+    items = []
     for _, group in flagged.groupby(
         ["last_run", "next_run", "event_end"], dropna=False
     ):
         for first, last in consecutive_runs(sorted(group["position"])):
-            place, segment_range = stretch_labels(segments, first, last)
             row = group[group["position"] == first].iloc[0]
-            rows.append(
+            where = stretch(segments, first, last, stations)
+            items.append(
                 {
-                    "Place": place,
-                    "Segments": segment_range,
-                    "Weather event ends": row["event_end"],
-                    "Last diagnostic run": row["last_run"].strftime(TIME_FORMAT),
-                    "Days since last run": row["days_since_last_run"],
-                    "Next diagnostic run": row["next_run"].strftime(TIME_FORMAT),
+                    "place": where.place,
+                    "ref": where.ref,
+                    "lat": where.lat,
+                    "lon": where.lon,
+                    "length_km": last - first + 1,
+                    "event_end": row["event_end"],
+                    "last_run": row["last_run"],
+                    "days_since": row["days_since_last_run"],
+                    "next_run": row["next_run"],
                 }
             )
+    return sorted(items, key=itemgetter("event_end"))
+
+
+def inspection_card(item: dict) -> None:
+    gap_days = (item["next_run"].date() - item["event_end"]).days
+    with st.container(border=True):
+        st.badge("Inspect", color="red")
+        st.markdown(f"**{capitalised(item['place'])}**")
+        st.write(
+            f"Bad weather until {item['event_end'].strftime(DAY_FORMAT)}. The next diagnostic "
+            f"run is {gap_days} days later, so check this stretch soon after the event."
+        )
+        st.caption(
+            f"Last run {item['last_run'].strftime(DAY_FORMAT)} ({item['days_since']} days "
+            f"before the forecast), next run {item['next_run'].strftime(DAY_FORMAT)}. "
+            f"{item['length_km']} km of line around {item['lat']}, {item['lon']}. "
+            f"Ref {item['ref']}"
+        )
+
+
+def run_log_table(
+    runs: pd.DataFrame, stations: Stations, route_km: float
+) -> pd.DataFrame:
+    """Diagnostic runs in plain words, newest first"""
+    rows = []
+    for run in runs.sort_values("start_time", ascending=False).to_dict("records"):
+        covered = "Whole line"
+        part_only = run["km_end"] < route_km - 1 or run["km_start"] > 1
+        if part_only and stations:
+            covered = (
+                f"From {distance_label(stations, run['km_start'])} "
+                f"to {distance_label(stations, run['km_end'])} (part of the line)"
+            )
+        rows.append(
+            {
+                "Date": run["start_time"].strftime(DAY_FORMAT),
+                "Status": str(run["status"]).capitalize(),
+                "Stretch covered": covered,
+                "Time": f"{run['start_time']:%H:%M} to {run['end_time']:%H:%M}",
+            }
+        )
     return pd.DataFrame(rows)
 
 
-def forecast_charts(data: DashboardData, point_id: str) -> None:
-    """Air vs rail temperature and gusts for one forecast point, with the alert thresholds"""
-    point = data.weather_points[data.weather_points["point_id"] == point_id].iloc[0]
-    forecast = data.forecast[data.forecast["point_id"] == point_id]
-    severe_gust_ms = config.GUST_SEVERE_INLAND_MS
-    if point["area"] == "coastal":
-        severe_gust_ms = config.GUST_SEVERE_COASTAL_MS
-    palette = sns.color_palette("colorblind")
-
-    temperatures = forecast.melt(
-        id_vars="time", value_vars=["air_temp_c", "rail_temp_c"], var_name="series"
-    )
-    temperatures["series"] = temperatures["series"].map(
-        {"air_temp_c": "Air", "rail_temp_c": "Rail (estimate)"}
-    )
-    left, right = st.columns(2)
-
-    fig, ax = plt.subplots(figsize=(7, 3.5))
-    sns.lineplot(
-        data=temperatures, x="time", y="value", hue="series", palette=palette[:2], ax=ax
-    )
-    ax.axhline(
-        config.HEAT_DAY_C,
-        color=palette[3],
-        linestyle="--",
-        label="Heat day 30°C (LHMT)",
-    )
-    ax.axhline(
-        config.RAIL_SPEED_LIMIT_C,
-        color=palette[7],
-        linestyle=":",
-        label="Rail 50°C (team assumption)",
-    )
-    ax.set_xlabel("")
-    ax.set_ylabel("Temperature (°C)")
-    ax.set_title("Air and rail temperature")
-    ax.xaxis.set_major_formatter(
-        mdates.DateFormatter("%d %b %H:%M", tz=config.TIMEZONE)
-    )
-    ax.legend(fontsize="small")
-    fig.autofmt_xdate()
-    left.pyplot(fig)
-
-    fig, ax = plt.subplots(figsize=(7, 3.5))
-    sns.lineplot(
-        data=forecast, x="time", y="gust_ms", color=palette[0], label="Gusts", ax=ax
-    )
-    ax.axhline(
-        config.GUST_HAZARDOUS_MS,
-        color=palette[1],
-        linestyle="--",
-        label="Hazardous (LHMT)",
-    )
-    ax.axhline(severe_gust_ms, color=palette[3], linestyle="--", label="Severe (LHMT)")
-    ax.set_xlabel("")
-    ax.set_ylabel("Wind gust (m/s)")
-    ax.set_title("Wind gusts")
-    ax.xaxis.set_major_formatter(
-        mdates.DateFormatter("%d %b %H:%M", tz=config.TIMEZONE)
-    )
-    ax.legend(fontsize="small")
-    fig.autofmt_xdate()
-    right.pyplot(fig)
-
-
-def main() -> None:
-    st.set_page_config(page_title="Rail climate risk", layout="wide")
-    data = cached_data()
-    as_of = (
-        data.alerts["forecast_run"].max()
-        if len(data.alerts)
-        else data.forecast["time"].min()
-    )
-
-    st.title("Rail climate risk: decision-support prototype")
-    if data.is_demo:
-        st.warning(
-            "DEMO DATA. Everything on this screen is made up for testing, "
-            "not a real forecast or measurement."
+def overview_tab(
+    data: DashboardData,
+    segments: gpd.GeoDataFrame,
+    actions: pd.DataFrame,
+    stations: Stations,
+) -> None:
+    map_column, actions_column = st.columns([2, 1])
+    with map_column:
+        fmap = risk_map(
+            segments, data.hotspots, data.weather_points, data.assets, stations
         )
-    st.caption(
-        f"Forecast run: {as_of.strftime(TIME_FORMAT)} ({config.TIMEZONE}). "
-        "Sources: OpenStreetMap, Meta/WRI canopy height, Open-Meteo forecast, "
-        "LHMT official criteria."
-    )
-    for note in data.notes:
-        st.info(note)
+        st_folium(
+            fmap,
+            height=config.MAP_HEIGHT_PX,
+            use_container_width=True,
+            returned_objects=[],
+        )
+        with st.expander("What the map layers mean"):
+            for name, explanation in LAYER_EXPLANATIONS.items():
+                st.markdown(f"**{name}**: {explanation}")
+    with actions_column:
+        st.subheader("Most urgent")
+        urgent = pd.DataFrame()
+        if len(actions):
+            urgent = actions[actions["Priority"] == "Act now"]
+        if urgent.empty:
+            st.write("Nothing needs action now.")
+        for action in urgent.head(OVERVIEW_TOP_ACTIONS).to_dict("records"):
+            action_card(action)
+        if len(urgent) > OVERVIEW_TOP_ACTIONS:
+            st.caption(f"{len(urgent) - OVERVIEW_TOP_ACTIONS} more in the Actions tab.")
 
-    prioritised = add_alert_priority(data.alerts, data.segments)
-    segments = data.segments.copy().reset_index(drop=True)
-    segments["priority"] = segment_priority(segments["segment_id"], prioritised)
-    segments["alerts"] = (
-        segments["segment_id"].map(alert_summary(prioritised)).fillna("none")
-    )
 
-    st.header("Where is the risk?")
-    columns = st.columns(5)
-    counts = segments["priority"].value_counts()
-    for column, label in zip(columns, PRIORITY_LABELS.values()):
-        column.metric(f"{label} (segments)", int(counts.get(label, 0)))
-    wire_range = data.sensitivity[data.sensitivity["layer"] == "reach_wire"]["reach_km"]
-    columns[4].metric(
-        "Trees can reach the wires",
-        f"{wire_range.min():.0f}–{wire_range.max():.0f} km",
-        help="Range over tree height and distance cut-offs",
-    )
-    st.caption(
-        "One segment is 1 km of line. Tree results are a screening and need field checks. "
-        "Zone 3 means outside the 10 m forest buffer, not safe."
-    )
-
-    st_folium(
-        risk_map(data, segments),
-        height=config.MAP_HEIGHT_PX,
-        use_container_width=True,
-        returned_objects=[],
-    )
-    st.caption(
-        "Line colour by priority: Act now = red-orange (thickest), Prepare = yellow, "
-        "Watch = blue, Normal = grey (thinnest). Hover a segment for details. "
-        "Use the layer box on the map for tree reach, forest zones, hotspots, "
-        "forecast points and assets."
-    )
-    with st.expander("How priority is set"):
-        st.table(pd.DataFrame(PRIORITY_RULE, columns=["Priority", "Rule"]))
-
-    st.header("What should we do?")
-    actions = alert_table(prioritised, segments)
+def actions_tab(actions: pd.DataFrame) -> None:
     if actions.empty:
         st.write("No alerts in the current forecast.")
-    else:
-        st.dataframe(actions, hide_index=True, width="stretch")
+        return
+    shown = st.pills(
+        "Show",
+        ["Act now", "Prepare", "Watch"],
+        selection_mode="multi",
+        default=["Act now", "Prepare"],
+    )
+    selected = actions[actions["Priority"].isin(shown)]
+    st.caption(f"{len(selected)} stretches, most urgent first.")
+    card_grid(selected.to_dict("records"), action_card)
+    with st.expander("All alerts as a table"):
+        table = actions.drop(columns=["Lat", "Lon"])
+        st.dataframe(
+            table.style.map(priority_cell_style, subset=["Priority"]),
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "Starts": st.column_config.DatetimeColumn(format="ddd D MMM, HH:mm"),
+                "Until": st.column_config.DateColumn(format="ddd D MMM"),
+                "Ref": st.column_config.TextColumn(help="Internal segment IDs"),
+            },
+        )
 
-    st.header("Inspection before the next diagnostic run")
+
+def inspection_tab(
+    data: DashboardData,
+    segments: gpd.GeoDataFrame,
+    stations: Stations,
+    as_of: pd.Timestamp,
+) -> None:
     st.caption(
         f"The diagnostic train runs about every {config.DIAGNOSTIC_INTERVAL_DAYS} days "
-        "(stated assumption). A segment is listed when a weather alert hits it after its "
-        f"last run and the next run is more than {config.INSPECTION_MARGIN_DAYS} days "
-        "after the event."
+        "(stated assumption). A stretch is listed when bad weather hits it after its last "
+        f"run and the next run is more than {config.INSPECTION_MARGIN_DAYS} days after "
+        "the event."
     )
     status = inspection_status(
         segments,
@@ -327,34 +258,140 @@ def main() -> None:
         config.DIAGNOSTIC_INTERVAL_DAYS,
         config.INSPECTION_MARGIN_DAYS,
     )
-    to_inspect = inspection_table(status, segments)
-    if to_inspect.empty:
-        st.write("No segments need an extra inspection.")
-    else:
-        st.dataframe(to_inspect, hide_index=True, width="stretch")
+    items = inspection_items(status, segments, stations)
+    if not items:
+        st.write("No stretch needs an extra inspection.")
+    card_grid(items, inspection_card)
     with st.expander("Diagnostic run log"):
-        st.dataframe(data.diagnostic_runs, hide_index=True, width="stretch")
+        route_km = float(segments["km_end"].max())
+        st.dataframe(
+            run_log_table(data.diagnostic_runs, stations, route_km),
+            hide_index=True,
+            width="stretch",
+        )
 
-    st.header("Forecast at one point")
+
+def forecast_tab(data: DashboardData, stations: Stations) -> None:
     points = data.weather_points
-    labels = {
-        row[
-            "point_id"
-        ]: f"{row['point_id']}: near {row['name']} (km {row['km_from_vilnius']:.0f})"
-        for row in points.to_dict("records")
-    }
+    labels = {}
+    for row in points.to_dict("records"):
+        place = f"near {row['name']}"
+        if stations:
+            place = point_label(stations, row["km_from_vilnius"])
+        labels[row["point_id"]] = capitalised(place)
     most_alerts = data.alerts["point_id"].value_counts()
-    default_point = (
-        most_alerts.index[0] if len(most_alerts) else points["point_id"].iloc[0]
-    )
     point_ids = list(points["point_id"])
-    selected = st.selectbox(
-        "Forecast point",
-        point_ids,
-        index=point_ids.index(default_point),
-        format_func=labels.__getitem__,
+    default_point = most_alerts.index[0] if len(most_alerts) else point_ids[0]
+    selected = str(
+        st.selectbox(
+            "Forecast point",
+            point_ids,
+            index=point_ids.index(default_point),
+            format_func=labels.__getitem__,
+        )
     )
-    forecast_charts(data, str(selected))
+    point = points[points["point_id"] == selected].iloc[0]
+    forecast = data.forecast[data.forecast["point_id"] == selected]
+    severe_gust_ms = config.GUST_SEVERE_INLAND_MS
+    if point["area"] == "coastal":
+        severe_gust_ms = config.GUST_SEVERE_COASTAL_MS
+
+    plot_config = {"displaylogo": False}
+    left, right = st.columns(2)
+    left.plotly_chart(temperature_chart(forecast), config=plot_config)
+    right.plotly_chart(gust_chart(forecast, severe_gust_ms), config=plot_config)
+    if forecast["precip_mm"].sum() > 0:
+        st.plotly_chart(rain_chart(forecast), config=plot_config)
+    else:
+        st.caption("No rain in the forecast at this point.")
+    st.caption("Rail temperature is a model estimate, not a measurement.")
+
+
+def about_tab() -> None:
+    st.subheader("How priority is set")
+    rule = pd.DataFrame(PRIORITY_RULE, columns=["Priority", "Rule"]).set_index(
+        "Priority"
+    )
+    st.table(rule)
+    st.write(
+        "A stretch takes the most urgent priority of its alerts. Trees that can hit the "
+        "wires count more than forest zones, because many risky trees stand in tree belts "
+        "that are not mapped as forest."
+    )
+    st.subheader("Assumptions and limits")
+    st.markdown(
+        "- Weather thresholds are LHMT official criteria.\n"
+        "- The 50°C rail rule is a team assumption.\n"
+        "- The diagnostic train interval of about two weeks is a stated assumption.\n"
+        "- Tree results are a screening and need field checks. Outside the 10 m buffer "
+        "does not mean safe.\n"
+        "- Rail temperature and tree reach are estimates, not measurements."
+    )
+    st.subheader("Data sources")
+    st.markdown(
+        "OpenStreetMap (track, forest, crossings), Meta/WRI canopy height (trees), "
+        "Open-Meteo (forecast), LHMT (alert criteria)."
+    )
+
+
+def main() -> None:
+    st.set_page_config(page_title="Rail climate risk", page_icon="🚆", layout="wide")
+    data = cached_data()
+    stations = stations_from_table(data.stations)
+    as_of = data.forecast["time"].min()
+    if len(data.alerts):
+        as_of = data.alerts["forecast_run"].max()
+
+    st.title("Rail climate risk")
+    st.caption(
+        f"Decision-support prototype. Forecast from {as_of.strftime(TIME_FORMAT)} "
+        f"({config.TIMEZONE}). Student prototype, not an official product of the railway "
+        "operator."
+    )
+    if data.is_demo:
+        st.warning(
+            "**DEMO DATA.** Everything on this screen is made up for testing, "
+            "not a real forecast or measurement."
+        )
+    for note in data.notes:
+        st.info(note)
+
+    prioritised = add_alert_priority(data.alerts, data.segments)
+    segments = data.segments.copy().reset_index(drop=True)
+    segments["priority"] = segment_priority(segments["segment_id"], prioritised)
+    segments["alerts"] = (
+        segments["segment_id"].map(alert_summary(prioritised)).fillna("none")
+    )
+    segments["place"] = segment_places(segments, stations)
+    segments["forest_zone"] = segments["worst_zone"].map(ZONE_TEXT)
+    actions = alert_table(prioritised, segments, stations)
+
+    columns = st.columns(5)
+    counts = segments["priority"].value_counts()
+    for column, label in zip(columns, PRIORITY_LABELS.values()):
+        column.metric(label, f"{int(counts.get(label, 0))} km", border=True)
+    wire_range = data.sensitivity[data.sensitivity["layer"] == "reach_wire"]["reach_km"]
+    columns[4].metric(
+        "Trees can hit the wires",
+        f"{wire_range.min():.0f} to {wire_range.max():.0f} km",
+        help="Screening result. The range comes from different tree height and distance "
+        "cut-offs. Needs field checks.",
+        border=True,
+    )
+
+    overview, actions_view, inspection, forecast, about = st.tabs(
+        ["Overview", "Actions", "Inspection", "Forecast", "How it works"]
+    )
+    with overview:
+        overview_tab(data, segments, actions, stations)
+    with actions_view:
+        actions_tab(actions)
+    with inspection:
+        inspection_tab(data, segments, stations, as_of)
+    with forecast:
+        forecast_tab(data, stations)
+    with about:
+        about_tab()
 
 
 main()

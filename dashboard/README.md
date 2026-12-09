@@ -6,14 +6,18 @@ weather alerts (`weather/`) on 1 km segments.
 
 ## Run
 
-From the repo root:
-
 ```bash
 uv run streamlit run dashboard/app.py
 ```
 
-The app reads every file from `dashboard/data/`. If a file named `DEMO_DATA` is in that
-folder, the app shows a DEMO DATA banner.
+Run it from the repo root, so Streamlit picks up `.streamlit/config.toml` (brand theme,
+usage statistics switched off). The app reads every file from `dashboard/data/`. If a
+file named `DEMO_DATA` is in that folder, the app shows a DEMO DATA banner.
+
+The screen has five tabs: an overview with the map and the most urgent actions, all
+actions as cards, the inspection list, the forecast charts per point, and how it works.
+Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
+Radviliškis"). Internal segment IDs appear only as small "Ref" text.
 
 ## Demo data
 
@@ -24,9 +28,9 @@ them (same seed, same files):
 uv run python dashboard/make_dummy_data.py
 ```
 
-Line geometry, forest zones, tree reach to the track and assets are copied from
-`tree_risk/output/` as stand-in data. Everything else is made up: tree reach to the
-wires, hotspots, the sensitivity table, the weather (a storm near Kaišiadorys, a
+Line geometry, forest zones, tree reach to the track, assets and station positions are
+copied from `tree_risk/output/` as stand-in data. Everything else is made up: tree reach
+to the wires, hotspots, the sensitivity table, the weather (a storm near Kaišiadorys, a
 heatwave in the middle of the line, rain near Klaipėda) and the diagnostic run log.
 
 To use real files, copy them into `dashboard/data/` with the same names and delete
@@ -44,6 +48,7 @@ misses a column.
 | `alerts.csv` | weather engine | `segment_id, point_id, date, hazard, level, value, threshold, rule, verified, forecast_run, lead_time_h` |
 | `forecast.csv` | weather engine | `point_id, time, air_temp_c, wind_ms, gust_ms, precip_mm, radiation_wm2, rail_temp_c` |
 | `weather_points.csv` | weather engine | `point_id, name, lat, lon, km_from_vilnius, area, segment_ids` |
+| `hubs.geojson` (optional) | tree-fall layer | `station, km`: station positions, only used for place names |
 | `diagnostic_runs.csv` | track operator | `run_id, status (done/planned), start_time, end_time, km_start, km_end` |
 
 If `tree_can_reach_wire` and `reach_wire_m` are missing, reach to the track is used
@@ -78,7 +83,9 @@ its last diagnostic run, and the next run (the next planned run, or the last run
 - Tree results are a screening and need field checks. Zone 3 means outside the 10 m
   forest buffer, not safe.
 
-All tunable values are in `config.py`.
+All tunable values, including the brand colours, are in `config.py`. The Streamlit theme
+in `.streamlit/config.toml` repeats the brand colours, because Streamlit reads its theme
+only from that file.
 
 ## Tests
 
