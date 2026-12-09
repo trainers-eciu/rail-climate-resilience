@@ -1,5 +1,6 @@
 """All tunable numbers, paths and alert thresholds of the weather and alert engine"""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 WEATHER_DIR = Path(__file__).resolve().parent
@@ -45,6 +46,9 @@ COASTAL_WEST_OF_LON = 21.5
 # --- forecast ---
 
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+# German weather service model (high-resolution over Europe), used for live forecasts and
+# replays alike, because its archive of past forecasts includes wind gusts
+WEATHER_MODEL = "icon_seamless"
 HOURLY_VARIABLES = [
     "temperature_2m",
     "wind_speed_10m",
@@ -60,6 +64,53 @@ PAST_DAYS = 2
 # all other rules look at the next 72 h only
 ALERT_WINDOW_H = 72
 REQUEST_TIMEOUT_S = 30
+
+# --- replay of real past events ---
+
+# archive of past forecasts: "<variable>_previous_dayN" is the value forecast N x 24 h earlier
+OPEN_METEO_PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+# oldest forecast fetched from the archive, in days before the forecast hour (days 1 to 3
+# cover the 72 h window, later days only help count a 3-day heatwave)
+REPLAY_MAX_LEAD_DAYS = 6
+# the archive answers slowly, so it gets a longer timeout and one request per point
+REPLAY_REQUEST_TIMEOUT_S = 120
+# local hour of each replayed forecast morning
+REPLAY_ISSUE_HOUR = 6
+# first replayed morning, in days before the event starts
+REPLAY_DAYS_BEFORE = 5
+# the dashboard snapshot shows the forecast from this many days before the event's peak
+REPLAY_SNAPSHOT_DAYS_BEFORE_PEAK = 2
+SNAPSHOTS_DIR = WEATHER_DIR / "snapshots"
+
+
+@dataclass(frozen=True)
+class ReplayEvent:
+    """A real past event: first and last day (local dates), hazards to check, chart point"""
+
+    first_day: str
+    last_day: str
+    hazards: list[str]
+    example_point: str
+    title: str
+
+
+# real events to replay
+REPLAY_EVENTS = {
+    "heatwave_2026": ReplayEvent(
+        first_day="2026-06-27",
+        last_day="2026-07-01",
+        hazards=["heat", "rail"],
+        example_point="Radviliškis",
+        title="June-July 2026 heatwave",
+    ),
+    "storm_2024": ReplayEvent(
+        first_day="2024-07-28",
+        last_day="2024-07-29",
+        hazards=["wind", "rain"],
+        example_point="Šiauliai",
+        title="July 2024 storm",
+    ),
+}
 
 # --- rail temperature model: T_rail = T_air + (1 - R) * G / h_eff ---
 

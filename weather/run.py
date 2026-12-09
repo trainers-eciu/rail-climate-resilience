@@ -2,11 +2,13 @@
 Weather and alert engine: forecast, rail temperature estimate and alerts per segment.
 
 Run from the repo root:
-    uv run python weather/run.py          live Open-Meteo forecast -> weather/output/
-    uv run python weather/run.py --demo   SIMULATED heatwave -> weather/output/demo/
+    uv run python weather/run.py                         live forecast -> weather/output/
+    uv run python weather/run.py --demo                  SIMULATED heatwave -> weather/output/demo/
+    uv run python weather/run.py --replay heatwave_2026  real past event -> weather/snapshots/
 """
 
 import argparse
+from pathlib import Path
 
 import charts
 import config
@@ -14,6 +16,7 @@ import demo
 import geo
 import pandas as pd
 import rail_model
+import replay
 import rules
 import sources
 
@@ -62,15 +65,75 @@ def simulated_forecast(
     return pd.concat(tables, ignore_index=True)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    parser.add_argument("--demo", action="store_true", help="use a SIMULATED heatwave")
-    arguments = parser.parse_args()
+def with_rail_temp(forecast: pd.DataFrame) -> pd.DataFrame:
+    """Copy of `forecast` with the estimated rail temperature added"""
+    forecast = forecast.copy()
+    forecast["rail_temp_c"] = rail_model.estimate_rail_temp_c(
+        forecast["air_temp_c"],
+        forecast["radiation_wm2"],
+        config.RAIL_REFLECTANCE,
+        config.RAIL_H_EFF_W_M2K,
+    ).round(1)
+    return forecast
 
-    output_dir = config.DEMO_OUTPUT_DIR if arguments.demo else config.OUTPUT_DIR
+
+def segment_alerts(
+    forecast: pd.DataFrame,
+    points: pd.DataFrame,
+    segment_map: pd.DataFrame,
+    forecast_run: pd.Timestamp,
+) -> pd.DataFrame:
+    """Alerts of every point, spread to its segments (alerts.csv layout)"""
+    point_tables = []
+    for point in points.itertuples():
+        hourly = forecast[forecast["point_id"] == point.point_id]
+        table = rules.point_alerts(hourly, forecast_run, str(point.area))
+        table.insert(0, "point_id", str(point.point_id))
+        point_tables.append(table)
+    return rules.alerts_per_segment(
+        pd.concat(point_tables, ignore_index=True), segment_map, forecast_run
+    )
+
+
+def write_outputs(
+    output_dir: Path,
+    points: pd.DataFrame,
+    forecast: pd.DataFrame,
+    alerts: pd.DataFrame,
+    forecast_run: pd.Timestamp,
+    example_name: str,
+    simulated: bool,
+    title_prefix: str = "",
+) -> list[Path]:
+    """Write the three shared files and the example charts, return the chart paths"""
     output_dir.mkdir(parents=True, exist_ok=True)
+    points.to_csv(output_dir / "weather_points.csv", index=False)
+    from_run_hour = forecast[forecast["time"] >= forecast_run.floor("h")]
+    from_run_hour[FORECAST_COLUMNS].to_csv(output_dir / "forecast.csv", index=False)
+    alerts.to_csv(output_dir / "alerts.csv", index=False)
+
+    example = points[points["name"] == example_name].iloc[0]
+    example_hourly = rules.with_rain_window(
+        forecast[forecast["point_id"] == example["point_id"]]
+    )
+    example_window = rules.alert_window(example_hourly, forecast_run)
+    return charts.save_example_charts(
+        example_hourly, example, example_window, output_dir, simulated, title_prefix
+    )
+
+
+def print_alert_summary(alerts: pd.DataFrame) -> None:
+    if len(alerts) > 0:
+        summary = alerts.groupby(["hazard", "level"])["segment_id"].nunique()
+        print("segments with alerts, by hazard and level:")
+        print(summary.to_string())
+
+
+def run_forecast(simulated: bool) -> None:
+    """Live forecast, or the SIMULATED heatwave in demo mode"""
+    output_dir = config.DEMO_OUTPUT_DIR if simulated else config.OUTPUT_DIR
     forecast_run = pd.Timestamp.now(tz=config.TIMEZONE).floor("s")
-    if arguments.demo:
+    if simulated:
         forecast_run = pd.Timestamp(config.DEMO_FORECAST_RUN).tz_convert(
             config.TIMEZONE
         )
@@ -79,52 +142,144 @@ def main() -> None:
     print(
         f"{len(points)} forecast points, {len(segment_map)} segments {segment_source}"
     )
-
-    if arguments.demo:
+    if simulated:
         print("DEMO MODE: weather is SIMULATED, not a forecast")
-        (output_dir / config.SIMULATED_WEATHER_MARKER_FILE).touch()
         forecast = simulated_forecast(points, forecast_run)
     else:
         forecast = sources.fetch_forecast(points)
-    forecast["rail_temp_c"] = rail_model.estimate_rail_temp_c(
-        forecast["air_temp_c"],
-        forecast["radiation_wm2"],
-        config.RAIL_REFLECTANCE,
-        config.RAIL_H_EFF_W_M2K,
-    ).round(1)
+    forecast = with_rail_temp(forecast)
+    alerts = segment_alerts(forecast, points, segment_map, forecast_run)
 
-    point_tables = []
-    for point in points.itertuples():
-        hourly = forecast[forecast["point_id"] == point.point_id]
-        table = rules.point_alerts(hourly, forecast_run, str(point.area))
-        table.insert(0, "point_id", str(point.point_id))
-        point_tables.append(table)
-    alerts = rules.alerts_per_segment(
-        pd.concat(point_tables, ignore_index=True), segment_map, forecast_run
+    chart_paths = write_outputs(
+        output_dir,
+        points,
+        forecast,
+        alerts,
+        forecast_run,
+        config.EXAMPLE_POINT_NAME,
+        simulated,
     )
-
-    points.to_csv(output_dir / "weather_points.csv", index=False)
-    from_run_hour = forecast[forecast["time"] >= forecast_run.floor("h")]
-    from_run_hour[FORECAST_COLUMNS].to_csv(output_dir / "forecast.csv", index=False)
-    alerts.to_csv(output_dir / "alerts.csv", index=False)
-
-    example = points[points["name"] == config.EXAMPLE_POINT_NAME].iloc[0]
-    example_hourly = rules.with_rain_window(
-        forecast[forecast["point_id"] == example["point_id"]]
-    )
-    example_window = rules.alert_window(example_hourly, forecast_run)
-    chart_paths = charts.save_example_charts(
-        example_hourly, example, example_window, output_dir, arguments.demo
-    )
-
+    if simulated:
+        (output_dir / config.SIMULATED_WEATHER_MARKER_FILE).touch()
     print(
-        f"forecast run {forecast_run.isoformat()}, {len(alerts)} alert rows written to {output_dir}"
+        f"forecast run {forecast_run.isoformat()}, {len(alerts)} alert rows "
+        f"written to {output_dir}"
     )
-    if len(alerts) > 0:
-        summary = alerts.groupby(["hazard", "level"])["segment_id"].nunique()
-        print("segments with alerts, by hazard and level:")
-        print(summary.to_string())
+    print_alert_summary(alerts)
     print("charts: " + ", ".join(path.name for path in chart_paths))
+
+
+def run_replay(event_name: str) -> None:
+    """
+    Replay a real past event from archived forecasts.
+
+    Every morning from REPLAY_DAYS_BEFORE days before the event to its last day is
+    rebuilt from the archive and run through the same rules. The results are compared
+    with what the event reached (lead_times.csv), and the morning
+    REPLAY_SNAPSHOT_DAYS_BEFORE_PEAK days before the peak is written as a snapshot in
+    the shared layout.
+    """
+    event = config.REPLAY_EVENTS[event_name]
+    days = replay.event_days(event.first_day, event.last_day)
+    mornings = replay.issue_times(event.first_day, event.last_day)
+    points, segment_map, segment_source = build_points()
+    print(
+        f"replay {event.title}: {len(mornings)} forecast mornings, "
+        f"{len(points)} points, {len(segment_map)} segments {segment_source}"
+    )
+
+    # past days for counting a heatwave and the rain sum, future days up to the oldest lead
+    first_date = (mornings[0] - pd.Timedelta(days=3)).date()
+    last_date = pd.Timestamp(event.last_day).date() + pd.Timedelta(
+        days=config.REPLAY_MAX_LEAD_DAYS
+    )
+    archive = sources.fetch_previous_runs(
+        points, str(first_date), str(last_date), config.REPLAY_MAX_LEAD_DAYS
+    )
+
+    forecasts = {}
+    alert_tables = []
+    for morning in mornings:
+        point_forecasts = []
+        for point in points.itertuples():
+            point_archive = archive[archive["point_id"] == point.point_id]
+            hourly = replay.issued_forecast(point_archive, morning)
+            hourly.insert(0, "point_id", str(point.point_id))
+            point_forecasts.append(hourly)
+        forecast = with_rail_temp(pd.concat(point_forecasts, ignore_index=True))
+        forecasts[morning] = forecast
+        alert_tables.append(segment_alerts(forecast, points, segment_map, morning))
+    forecast_alerts = pd.concat(alert_tables, ignore_index=True)
+
+    observed_tables = []
+    for point in points.itertuples():
+        latest = archive[
+            (archive["point_id"] == point.point_id) & (archive["lead_day"] == 0)
+        ]
+        table = replay.observed_alerts(with_rail_temp(latest), days, str(point.area))
+        table.insert(0, "point_id", str(point.point_id))
+        observed_tables.append(table)
+    observed = rules.alerts_per_segment(
+        pd.concat(observed_tables, ignore_index=True), segment_map, mornings[-1]
+    )
+    lead_times = replay.lead_time_table(forecast_alerts, observed, days, event.hazards)
+
+    peak = replay.peak_day(observed, days)
+    snapshot_run = (
+        pd.Timestamp(peak)
+        - pd.Timedelta(days=config.REPLAY_SNAPSHOT_DAYS_BEFORE_PEAK)
+        + pd.Timedelta(hours=config.REPLAY_ISSUE_HOUR)
+    ).tz_localize(config.TIMEZONE)
+    if snapshot_run not in forecasts:
+        snapshot_run = mornings[0]
+    snapshot_alerts = forecast_alerts[
+        forecast_alerts["forecast_run"] == snapshot_run.isoformat()
+    ]
+
+    output_dir = config.SNAPSHOTS_DIR / f"replay_{event_name}"
+    title_prefix = f"REPLAY, forecast of {snapshot_run.strftime('%d %b %Y %H:%M')}: "
+    chart_paths = write_outputs(
+        output_dir,
+        points,
+        forecasts[snapshot_run],
+        snapshot_alerts,
+        snapshot_run,
+        event.example_point,
+        False,
+        title_prefix,
+    )
+    lead_times.to_csv(output_dir / "lead_times.csv", index=False)
+    lead_chart = output_dir / "chart_lead_times.png"
+    charts.lead_time_chart(lead_times, event.title, lead_chart)
+
+    print(f"peak day {peak}, snapshot = forecast of {snapshot_run.isoformat()}")
+    print("outcome per hazard (segment-days):")
+    print(lead_times.groupby(["hazard", "outcome"]).size().to_string())
+    hits = lead_times[lead_times["outcome"] == "hit"]
+    if len(hits) > 0:
+        early_share = (hits["lead_time_h"] >= 24).mean()
+        print(
+            f"hits warned at least 24 h ahead: {early_share:.0%}, "
+            f"median lead time {hits['lead_time_h'].median():.0f} h"
+        )
+    print(f"written to {output_dir}")
+    print("charts: " + ", ".join(path.name for path in chart_paths + [lead_chart]))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--demo", action="store_true", help="use a SIMULATED heatwave")
+    mode.add_argument(
+        "--replay",
+        choices=sorted(config.REPLAY_EVENTS),
+        help="replay a real past event from archived forecasts",
+    )
+    arguments = parser.parse_args()
+    if arguments.replay:
+        run_replay(arguments.replay)
+    else:
+        run_forecast(arguments.demo)
 
 
 if __name__ == "__main__":

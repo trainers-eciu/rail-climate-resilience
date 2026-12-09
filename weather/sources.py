@@ -69,6 +69,7 @@ def fetch_forecast(points: pd.DataFrame) -> pd.DataFrame:
         "past_days": config.PAST_DAYS,
         "timezone": config.TIMEZONE,
         "timeformat": "unixtime",
+        "models": config.WEATHER_MODEL,
     }
     response = requests.get(
         config.OPEN_METEO_FORECAST_URL, params=params, timeout=config.REQUEST_TIMEOUT_S
@@ -94,3 +95,64 @@ def fetch_forecast(points: pd.DataFrame) -> pd.DataFrame:
         table.insert(0, "point_id", point_id)
         tables.append(table)
     return pd.concat(tables, ignore_index=True)
+
+
+def fetch_previous_runs(
+    points: pd.DataFrame, first_date: str, last_date: str, max_lead_days: int
+) -> pd.DataFrame:
+    """
+    Archived past forecasts for all points, from Open-Meteo's previous-runs API.
+
+    Returns one row per point, hour and lead day with point_id, time (Europe/Vilnius),
+    lead_day and the columns in OPEN_METEO_TO_COLUMN. Lead day N holds the value that was
+    forecast N x 24 h before that hour, lead day 0 the most recent forecast. Hours the
+    archive does not cover are dropped. One request per point, because a single request
+    for all points is too large for the archive.
+    """
+    hourly_names = []
+    for lead_day in range(max_lead_days + 1):
+        for name in config.HOURLY_VARIABLES:
+            hourly_names.append(archive_name(name, lead_day))
+
+    tables = []
+    for point in points.itertuples():
+        params = {
+            "latitude": f"{point.lat:.4f}",
+            "longitude": f"{point.lon:.4f}",
+            "hourly": ",".join(hourly_names),
+            "wind_speed_unit": "ms",
+            "start_date": first_date,
+            "end_date": last_date,
+            "timezone": config.TIMEZONE,
+            "timeformat": "unixtime",
+            "models": config.WEATHER_MODEL,
+        }
+        response = requests.get(
+            config.OPEN_METEO_PREVIOUS_RUNS_URL,
+            params=params,
+            timeout=config.REPLAY_REQUEST_TIMEOUT_S,
+        )
+        response.raise_for_status()
+        hourly = response.json()["hourly"]
+        times = pd.to_datetime(hourly["time"], unit="s", utc=True).tz_convert(
+            config.TIMEZONE
+        )
+        for lead_day in range(max_lead_days + 1):
+            table = pd.DataFrame(
+                {
+                    column: hourly[archive_name(name, lead_day)]
+                    for name, column in OPEN_METEO_TO_COLUMN.items()
+                }
+            )
+            table.insert(0, "lead_day", lead_day)
+            table.insert(0, "time", times)
+            table.insert(0, "point_id", str(point.point_id))
+            tables.append(table.dropna())
+    return pd.concat(tables, ignore_index=True)
+
+
+def archive_name(variable: str, lead_day: int) -> str:
+    """Archive variable name: plain for lead day 0, else "<variable>_previous_day<N>\""""
+    if lead_day == 0:
+        return variable
+    return f"{variable}_previous_day{lead_day}"
