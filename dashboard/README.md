@@ -18,10 +18,32 @@ The screen has five tabs: an overview with the map and the most urgent actions, 
 actions as cards, the inspection list, the forecast charts per point, and how it works.
 Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
 Radviliškis"). Internal segment IDs appear only as small "Ref" text.
-Every action and inspection card has a "Show on map" button, which zooms the overview map
-to that stretch, and a link that opens the spot in OpenStreetMap. The map uses a light
-grey basemap (Esri World Gray Canvas, no API key needed), with OpenStreetMap as an
-alternative in the layer box.
+
+## Using the map
+
+The map is on the Overview tab. At start it shows the whole line, coloured by priority,
+on a light grey background.
+
+- **Read the line.** Each 1 km stretch has the colour of its priority: red = Act now,
+  orange = Prepare, yellow = Watch, dark grey = Normal. More urgent stretches are also
+  drawn thicker. The legend in the lower left corner lists every colour.
+- **Hover a stretch** to see its place, priority, alerts, forest zone and how many metres
+  of it trees can hit the wires.
+- **Switch layers** in the box in the upper right corner:
+  - background: "Light grey map" (default) or "Colourful map",
+  - extra layers, drawn as dashed lines: trees that can hit the wires, trees that can
+    fall on the track, and forest within 10 m of the track,
+  - points: top tree hotspots, forecast points, and level crossings and substations.
+    Hover a point for details.
+
+  "What the map layers mean", under the map, explains each layer in one sentence.
+- **Zoom and pan** with the + and - buttons, the mouse wheel or by dragging.
+- **Jump to a problem.** Every action card (Overview and Actions tabs) and every
+  inspection card has a "Show on map" button. It opens the Overview tab and zooms the map
+  to that stretch, drawn in red with a black outline and a marker. "Show whole line",
+  above the map, zooms back out.
+- **Open the spot elsewhere.** "Open in OpenStreetMap" on each card opens the exact
+  location in a new browser tab, e.g. on a phone in the field.
 
 ## Demo data
 
