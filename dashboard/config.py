@@ -92,6 +92,11 @@ HOTSPOT_COLOUR = BRAND_VIOLET
 FORECAST_POINT_COLOUR = DATA_BLUE
 ASSET_COLOUR = BRAND_BLACK
 LAYER_LINE_WEIGHT = 5
+# the track line under all layers, always shown, same look as a Normal stretch
+TRACK_COLOUR = MUTED_GREY
+TRACK_LINE_WEIGHT = 2
+# line opacity on the map, Normal priority stretches are fully transparent instead
+LINE_OPACITY = 0.9
 LAYER_DASH = "8 6"
 
 # calm basemap first, OpenStreetMap as a switchable alternative

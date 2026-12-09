@@ -42,8 +42,10 @@ The map is on the Overview tab. At start it shows the whole line, coloured by pr
 on a greyscale background.
 
 - **Read the line.** Each 1 km stretch has the colour of its priority: red = Act now,
-  orange = Prepare, yellow = Watch, dark grey = Normal. More urgent stretches are also
-  drawn thicker. The legend in the lower left corner lists every colour.
+  orange = Prepare, yellow = Watch. Normal stretches draw nothing extra, so the thin dark
+  grey track line shows there. More urgent stretches are also drawn thicker. The legend in
+  the lower left corner lists every colour. The track line stays under all layers, so the
+  line is visible even with every layer off.
 - **Hover a stretch** to see its place, priority, alerts, forest zone and how many metres
   of it trees can hit the wires.
 - **Switch layers** in the box in the upper right corner:

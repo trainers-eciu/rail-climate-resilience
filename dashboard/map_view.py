@@ -107,13 +107,13 @@ def add_legend(fmap: folium.Map) -> None:
 
 
 def style_from_properties(feature: dict) -> dict:
-    """Folium style read from each feature's colour, weight and dash columns"""
+    """Folium style read from each feature's colour, weight, dash and optional opacity columns"""
     properties = feature["properties"]
     return {
         "color": properties["colour"],
         "weight": properties["weight"],
         "dashArray": properties["dash"],
-        "opacity": 0.9,
+        "opacity": properties.get("opacity", config.LINE_OPACITY),
     }
 
 
@@ -132,13 +132,16 @@ def add_line_layer(
     drawn underneath, so light colours stay visible on the basemap.
     """
     layer = folium.FeatureGroup(name=name, show=show)
+    style_columns = ["colour", "weight", "dash"]
+    if "opacity" in lines.columns:
+        style_columns.append("opacity")
     if with_casing:
-        casing = lines[["geometry"]].copy()
+        casing = lines[["geometry"] + style_columns].copy()
         casing["colour"] = config.CASING_COLOUR
         casing["weight"] = lines["weight"] + config.CASING_EXTRA_WEIGHT
         casing["dash"] = None
         folium.GeoJson(casing, style_function=style_from_properties).add_to(layer)
-    columns = list(tooltip) + ["colour", "weight", "dash", "geometry"]
+    columns = list(tooltip) + style_columns + ["geometry"]
     folium.GeoJson(
         lines[columns],
         style_function=style_from_properties,
@@ -183,8 +186,12 @@ def add_focus(fmap: folium.Map, focus_lines: gpd.GeoDataFrame, label: str) -> No
     highlight = outline.copy()
     highlight["colour"] = config.FOCUS_COLOUR
     highlight["weight"] = config.PRIORITY_LINE_WEIGHTS["Act now"]
-    folium.GeoJson(outline, style_function=style_from_properties).add_to(fmap)
-    folium.GeoJson(highlight, style_function=style_from_properties).add_to(fmap)
+    folium.GeoJson(outline, style_function=style_from_properties, control=False).add_to(
+        fmap
+    )
+    folium.GeoJson(
+        highlight, style_function=style_from_properties, control=False
+    ).add_to(fmap)
     midpoint = focus_lines.geometry.iloc[len(focus_lines) // 2].interpolate(
         0.5, normalized=True
     )
@@ -225,10 +232,27 @@ def risk_map(
         "segment_id": "Ref",
     }
 
+    # the track itself, outside the layer box, so the line stays visible with every layer off
+    track_line = segments[["place", "segment_id", "geometry"]].copy()
+    track_line["colour"] = config.TRACK_COLOUR
+    track_line["weight"] = config.TRACK_LINE_WEIGHT
+    track_line["dash"] = None
+    folium.GeoJson(
+        track_line,
+        style_function=style_from_properties,
+        tooltip=folium.GeoJsonTooltip(
+            fields=["place", "segment_id"], aliases=["Place", "Ref"]
+        ),
+        control=False,
+    ).add_to(fmap)
+
     by_priority = segments.copy()
     by_priority["colour"] = by_priority["priority"].map(config.PRIORITY_COLOURS)
     by_priority["weight"] = by_priority["priority"].map(config.PRIORITY_LINE_WEIGHTS)
     by_priority["dash"] = None
+    # Normal stretches stay transparent (still hoverable), the track line shows through
+    by_priority["opacity"] = config.LINE_OPACITY
+    by_priority.loc[by_priority["priority"] == "Normal", "opacity"] = 0.0
     add_line_layer(fmap, by_priority, LAYER_PRIORITY, tooltip, True, with_casing=True)
 
     wire = coloured(segments[segments["tree_can_reach_wire"]], config.REACH_WIRE_COLOUR)
