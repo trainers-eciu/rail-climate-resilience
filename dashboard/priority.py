@@ -128,6 +128,7 @@ def alert_table(
 
     Each segment first gets one row per hazard (highest level, most urgent priority,
     first and last alert day, earliest start). Rows are sorted by priority, then start.
+    `first_position` and `last_position` locate the stretch in `segments`, for the map.
     `segments` must be sorted by km with a default index.
     """
     positions = {
@@ -173,6 +174,8 @@ def alert_table(
                     "Lat": where.lat,
                     "Lon": where.lon,
                     "Ref": where.ref,
+                    "first_position": first,
+                    "last_position": last,
                     "sort_priority": priority.value,
                 }
             )

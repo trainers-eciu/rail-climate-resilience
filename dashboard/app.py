@@ -40,6 +40,9 @@ ZONE_TEXT = {
 }
 CARD_COLUMNS = 2
 OVERVIEW_TOP_ACTIONS = 4
+TABS_KEY = "main_tabs"
+OVERVIEW_TAB = "Overview"
+OSM_LINK = "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
 
 
 @st.cache_data
@@ -75,7 +78,33 @@ def capitalised(text: str) -> str:
     return text[0].upper() + text[1:]
 
 
-def action_card(action: dict) -> None:
+def show_on_map(first: int, last: int, label: str) -> None:
+    """Button callback: zoom the overview map to one stretch and open the overview tab"""
+    st.session_state["focus"] = (first, last, label)
+    st.session_state[TABS_KEY] = OVERVIEW_TAB
+
+
+def clear_focus() -> None:
+    st.session_state["focus"] = None
+
+
+def location_buttons(
+    key: str, first: int, last: int, label: str, lat: float, lon: float
+) -> None:
+    left, right = st.columns(2)
+    left.button(
+        "Show on map",
+        key=key,
+        on_click=show_on_map,
+        args=(first, last, label),
+        width="stretch",
+    )
+    right.link_button(
+        "Open in OpenStreetMap", OSM_LINK.format(lat=lat, lon=lon), width="stretch"
+    )
+
+
+def action_card(action: dict, key_prefix: str) -> None:
     priority = action["Priority"]
     with st.container(border=True):
         st.badge(priority, color=config.PRIORITY_BADGE_COLOURS[priority])
@@ -89,22 +118,31 @@ def action_card(action: dict) -> None:
             f"until {action['Until'].strftime(DAY_FORMAT)}. {action['Length (km)']} km of line "
             f"around {action['Lat']}, {action['Lon']}. Ref {action['Ref']}"
         )
+        label = f"{action['Hazard']} ({action['Level'].lower()}): {action['Place']}"
+        location_buttons(
+            f"{key_prefix}-{action['Ref']}-{action['Hazard']}-{action['Level']}",
+            action["first_position"],
+            action["last_position"],
+            label,
+            action["Lat"],
+            action["Lon"],
+        )
 
 
-def card_grid(items: list[dict], draw_card) -> None:
+def card_grid(items: list[dict], draw_card, key_prefix: str) -> None:
     """Draw cards in rows of CARD_COLUMNS"""
     for start in range(0, len(items), CARD_COLUMNS):
         columns = st.columns(CARD_COLUMNS)
         for column, item in zip(columns, items[start : start + CARD_COLUMNS]):
             with column:
-                draw_card(item)
+                draw_card(item, key_prefix)
 
 
 def priority_cell_style(cell: object) -> str:
     """CSS for the priority cell of the full action table"""
     priority = str(cell)
     colour = config.PRIORITY_COLOURS.get(priority, config.BRAND_GREY)
-    text = "white" if priority in ("Act now", "Prepare", "Watch") else "black"
+    text = "white" if priority in ("Act now", "Normal") else "black"
     return f"background-color: {colour}; color: {text}; font-weight: bold"
 
 
@@ -128,6 +166,8 @@ def inspection_items(
                     "lat": where.lat,
                     "lon": where.lon,
                     "length_km": last - first + 1,
+                    "first": first,
+                    "last": last,
                     "event_end": row["event_end"],
                     "last_run": row["last_run"],
                     "days_since": row["days_since_last_run"],
@@ -137,7 +177,7 @@ def inspection_items(
     return sorted(items, key=itemgetter("event_end"))
 
 
-def inspection_card(item: dict) -> None:
+def inspection_card(item: dict, key_prefix: str) -> None:
     gap_days = (item["next_run"].date() - item["event_end"]).days
     with st.container(border=True):
         st.badge("Inspect", color="red")
@@ -151,6 +191,14 @@ def inspection_card(item: dict) -> None:
             f"before the forecast), next run {item['next_run'].strftime(DAY_FORMAT)}. "
             f"{item['length_km']} km of line around {item['lat']}, {item['lon']}. "
             f"Ref {item['ref']}"
+        )
+        location_buttons(
+            f"{key_prefix}-{item['ref']}",
+            item["first"],
+            item["last"],
+            f"Inspect: {item['place']}",
+            item["lat"],
+            item["lon"],
         )
 
 
@@ -186,11 +234,18 @@ def overview_tab(
 ) -> None:
     map_column, actions_column = st.columns([2, 1])
     with map_column:
+        focus = st.session_state.get("focus")
+        if focus is not None:
+            info, reset = st.columns([3, 1])
+            info.markdown(f"Showing **{focus[2]}**")
+            reset.button("Show whole line", on_click=clear_focus, width="stretch")
         fmap = risk_map(
-            segments, data.hotspots, data.weather_points, data.assets, stations
+            segments, data.hotspots, data.weather_points, data.assets, stations, focus
         )
+        # a new key per focus redraws the map, so it zooms to the chosen stretch
         st_folium(
             fmap,
+            key=f"map-{focus}",
             height=config.MAP_HEIGHT_PX,
             use_container_width=True,
             returned_objects=[],
@@ -206,7 +261,7 @@ def overview_tab(
         if urgent.empty:
             st.write("Nothing needs action now.")
         for action in urgent.head(OVERVIEW_TOP_ACTIONS).to_dict("records"):
-            action_card(action)
+            action_card(action, "overview")
         if len(urgent) > OVERVIEW_TOP_ACTIONS:
             st.caption(f"{len(urgent) - OVERVIEW_TOP_ACTIONS} more in the Actions tab.")
 
@@ -223,9 +278,9 @@ def actions_tab(actions: pd.DataFrame) -> None:
     )
     selected = actions[actions["Priority"].isin(shown)]
     st.caption(f"{len(selected)} stretches, most urgent first.")
-    card_grid(selected.to_dict("records"), action_card)
+    card_grid(selected.to_dict("records"), action_card, "actions")
     with st.expander("All alerts as a table"):
-        table = actions.drop(columns=["Lat", "Lon"])
+        table = actions.drop(columns=["Lat", "Lon", "first_position", "last_position"])
         st.dataframe(
             table.style.map(priority_cell_style, subset=["Priority"]),
             hide_index=True,
@@ -261,7 +316,7 @@ def inspection_tab(
     items = inspection_items(status, segments, stations)
     if not items:
         st.write("No stretch needs an extra inspection.")
-    card_grid(items, inspection_card)
+    card_grid(items, inspection_card, "inspection")
     with st.expander("Diagnostic run log"):
         route_km = float(segments["km_end"].max())
         st.dataframe(
@@ -380,7 +435,9 @@ def main() -> None:
     )
 
     overview, actions_view, inspection, forecast, about = st.tabs(
-        ["Overview", "Actions", "Inspection", "Forecast", "How it works"]
+        [OVERVIEW_TAB, "Actions", "Inspection", "Forecast", "How it works"],
+        key=TABS_KEY,
+        on_change="rerun",
     )
     with overview:
         overview_tab(data, segments, actions, stations)

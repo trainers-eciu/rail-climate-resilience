@@ -18,6 +18,10 @@ The screen has five tabs: an overview with the map and the most urgent actions, 
 actions as cards, the inspection list, the forecast charts per point, and how it works.
 Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
 Radviliškis"). Internal segment IDs appear only as small "Ref" text.
+Every action and inspection card has a "Show on map" button, which zooms the overview map
+to that stretch, and a link that opens the spot in OpenStreetMap. The map uses a light
+grey basemap (Esri World Gray Canvas, no API key needed), with OpenStreetMap as an
+alternative in the layer box.
 
 ## Demo data
 

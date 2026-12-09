@@ -43,40 +43,54 @@ ROWS
 """
 
 
-def legend_row(colour: str, weight: int, label: str) -> str:
+def legend_row(colour: str, weight: int, label: str, dashed: bool) -> str:
+    style = "dashed" if dashed else "solid"
     swatch = (
         f'<span style="display: inline-block; width: 26px; margin-right: 6px; '
-        f'vertical-align: middle; border-top: {weight}px solid {colour};"></span>'
+        f'vertical-align: middle; border-top: {weight}px {style} {colour};"></span>'
     )
     return f"{swatch}{label}<br>"
 
 
+def legend_dot(colour: str, label: str) -> str:
+    dot = (
+        f'<span style="display: inline-block; width: 10px; height: 10px; margin: 0 14px '
+        f'0 8px; vertical-align: middle; border-radius: 50%; background: {colour};"></span>'
+    )
+    return f"{dot}{label}<br>"
+
+
 def add_legend(fmap: folium.Map) -> None:
-    """Static legend in the lower left corner, with the same colours and widths as the lines"""
+    """Static legend in the lower left corner, every colour appears once"""
     rows = ["<b>Priority</b><br>"]
     for label, colour in config.PRIORITY_COLOURS.items():
-        rows.append(legend_row(colour, config.PRIORITY_LINE_WEIGHTS[label], label))
+        weight = config.PRIORITY_LINE_WEIGHTS[label]
+        rows.append(legend_row(colour, weight, label, dashed=False))
     rows.append("<b>Extra layers</b> (switch on top right)<br>")
     weight = config.LAYER_LINE_WEIGHT
-    rows.append(legend_row(config.REACH_WIRE_COLOUR, weight, "Trees can hit the wires"))
-    rows.append(
-        legend_row(config.REACH_TRACK_COLOUR, weight, "Trees can fall on the track")
-    )
-    rows.append(
-        legend_row(config.ZONE_COLOURS[1], weight, "Forest within 6 m (Zone 1)")
-    )
-    rows.append(legend_row(config.ZONE_COLOURS[2], weight, "Forest 6 to 10 m (Zone 2)"))
+    layer_rows = [
+        (config.REACH_WIRE_COLOUR, "Trees can hit the wires"),
+        (config.REACH_TRACK_COLOUR, "Trees can fall on the track"),
+        (config.ZONE_COLOURS[1], "Forest within 6 m (Zone 1)"),
+        (config.ZONE_COLOURS[2], "Forest 6 to 10 m (Zone 2)"),
+    ]
+    for colour, label in layer_rows:
+        rows.append(legend_row(colour, weight, label, dashed=True))
+    rows.append(legend_dot(config.HOTSPOT_COLOUR, "Tree hotspot"))
+    rows.append(legend_dot(config.FORECAST_POINT_COLOUR, "Forecast point"))
+    rows.append(legend_dot(config.ASSET_COLOUR, "Level crossing or substation"))
     legend = MacroElement()
     legend._template = Template(LEGEND_TEMPLATE.replace("ROWS", "".join(rows)))
     fmap.get_root().add_child(legend)
 
 
 def style_from_properties(feature: dict) -> dict:
-    """Folium style read from each feature's colour and weight columns"""
+    """Folium style read from each feature's colour, weight and dash columns"""
     properties = feature["properties"]
     return {
         "color": properties["colour"],
         "weight": properties["weight"],
+        "dashArray": properties["dash"],
         "opacity": 0.9,
     }
 
@@ -87,10 +101,22 @@ def add_line_layer(
     name: str,
     tooltip: dict[str, str],
     show: bool,
+    with_casing: bool,
 ) -> None:
-    """Add lines with colour and weight columns as one switchable layer, tooltip maps column to label"""
+    """
+    Add lines with colour, weight and dash columns as one switchable layer.
+
+    The tooltip maps column names to labels. With casing, a slightly wider dark line is
+    drawn underneath, so light colours stay visible on the basemap.
+    """
     layer = folium.FeatureGroup(name=name, show=show)
-    columns = list(tooltip) + ["colour", "weight", "geometry"]
+    if with_casing:
+        casing = lines[["geometry"]].copy()
+        casing["colour"] = config.CASING_COLOUR
+        casing["weight"] = lines["weight"] + config.CASING_EXTRA_WEIGHT
+        casing["dash"] = None
+        folium.GeoJson(casing, style_function=style_from_properties).add_to(layer)
+    columns = list(tooltip) + ["colour", "weight", "dash", "geometry"]
     folium.GeoJson(
         lines[columns],
         style_function=style_from_properties,
@@ -122,7 +148,29 @@ def coloured(lines: gpd.GeoDataFrame, colour: str) -> gpd.GeoDataFrame:
     lines = lines.copy()
     lines["colour"] = colour
     lines["weight"] = config.LAYER_LINE_WEIGHT
+    lines["dash"] = config.LAYER_DASH
     return lines
+
+
+def add_focus(fmap: folium.Map, focus_lines: gpd.GeoDataFrame, label: str) -> None:
+    """Highlight one problem stretch, add a marker and zoom the map to it"""
+    outline = focus_lines[["geometry"]].copy()
+    outline["colour"] = config.FOCUS_OUTLINE_COLOUR
+    outline["weight"] = config.PRIORITY_LINE_WEIGHTS["Act now"] + 6
+    outline["dash"] = None
+    highlight = outline.copy()
+    highlight["colour"] = config.FOCUS_COLOUR
+    highlight["weight"] = config.PRIORITY_LINE_WEIGHTS["Act now"]
+    folium.GeoJson(outline, style_function=style_from_properties).add_to(fmap)
+    folium.GeoJson(highlight, style_function=style_from_properties).add_to(fmap)
+    midpoint = focus_lines.geometry.iloc[len(focus_lines) // 2].interpolate(
+        0.5, normalized=True
+    )
+    folium.Marker([midpoint.y, midpoint.x], tooltip=label).add_to(fmap)
+    min_lon, min_lat, max_lon, max_lat = focus_lines.total_bounds
+    fmap.fit_bounds(
+        [[min_lat, min_lon], [max_lat, max_lon]], max_zoom=config.FOCUS_ZOOM
+    )
 
 
 def risk_map(
@@ -131,14 +179,18 @@ def risk_map(
     weather_points: pd.DataFrame,
     assets: gpd.GeoDataFrame,
     stations: Stations,
+    focus: tuple[int, int, str] | None,
 ) -> folium.Map:
     """
     Map with one layer per risk view, the priority layer shown at start.
 
     `segments` needs the columns place, priority, alerts and forest_zone next to the
-    input columns.
+    input columns, sorted by km with a default index. With focus (first and last segment
+    position and a label), the map zooms to that stretch and highlights it.
     """
-    fmap = folium.Map(tiles="OpenStreetMap")
+    fmap = folium.Map(tiles=None)
+    for name, tiles in config.BASEMAPS.items():
+        folium.TileLayer(tiles, name=name).add_to(fmap)
     min_lon, min_lat, max_lon, max_lat = segments.total_bounds
     fmap.fit_bounds([[min_lat, min_lon], [max_lat, max_lon]])
     tooltip = {
@@ -153,15 +205,16 @@ def risk_map(
     by_priority = segments.copy()
     by_priority["colour"] = by_priority["priority"].map(config.PRIORITY_COLOURS)
     by_priority["weight"] = by_priority["priority"].map(config.PRIORITY_LINE_WEIGHTS)
-    add_line_layer(fmap, by_priority, LAYER_PRIORITY, tooltip, show=True)
+    by_priority["dash"] = None
+    add_line_layer(fmap, by_priority, LAYER_PRIORITY, tooltip, True, with_casing=True)
 
     wire = coloured(segments[segments["tree_can_reach_wire"]], config.REACH_WIRE_COLOUR)
-    add_line_layer(fmap, wire, LAYER_REACH_WIRE, tooltip, show=False)
+    add_line_layer(fmap, wire, LAYER_REACH_WIRE, tooltip, False, with_casing=False)
     track = coloured(segments[segments["tree_can_reach"]], config.REACH_TRACK_COLOUR)
-    add_line_layer(fmap, track, LAYER_REACH_TRACK, tooltip, show=False)
+    add_line_layer(fmap, track, LAYER_REACH_TRACK, tooltip, False, with_casing=False)
     zones = coloured(segments[segments["worst_zone"] < 3], "")
     zones["colour"] = zones["worst_zone"].map(config.ZONE_COLOURS)
-    add_line_layer(fmap, zones, LAYER_ZONES, tooltip, show=False)
+    add_line_layer(fmap, zones, LAYER_ZONES, tooltip, False, with_casing=False)
 
     hotspot_points = hotspots.copy()
     hotspot_points["label"] = [
@@ -169,7 +222,7 @@ def risk_map(
         f"{row['max_tree_height_m']:.0f} m tall can hit the wires over {row['length_m']:.0f} m."
         for row in hotspot_points.to_dict("records")
     ]
-    add_point_layer(fmap, hotspot_points, LAYER_HOTSPOTS, config.REACH_WIRE_COLOUR)
+    add_point_layer(fmap, hotspot_points, LAYER_HOTSPOTS, config.HOTSPOT_COLOUR)
 
     points = weather_points.copy()
     points["label"] = [
@@ -178,7 +231,7 @@ def risk_map(
         else f"Forecast point near {name}"
         for km, name in zip(points["km_from_vilnius"], points["name"])
     ]
-    add_point_layer(fmap, points, LAYER_POINTS, config.MUTED_GREY)
+    add_point_layer(fmap, points, LAYER_POINTS, config.FORECAST_POINT_COLOUR)
 
     shown_assets = assets[
         assets["asset_type"].isin(["level_crossing", "traction_substation"])
@@ -190,8 +243,11 @@ def risk_map(
             "label": shown_assets["asset_type"].str.replace("_", " ").str.capitalize(),
         }
     )
-    add_point_layer(fmap, asset_points, LAYER_ASSETS, config.BRAND_BLACK)
+    add_point_layer(fmap, asset_points, LAYER_ASSETS, config.ASSET_COLOUR)
 
+    if focus is not None:
+        first, last, label = focus
+        add_focus(fmap, segments.iloc[first : last + 1], label)
     folium.LayerControl(collapsed=False).add_to(fmap)
     add_legend(fmap)
     return fmap

@@ -14,9 +14,9 @@ secondaryBackgroundColor = "#F3F4F4"
 textColor = "#000000"
 borderColor = "#D0D3D4"
 font = "Arial, 'Helvetica Neue', sans-serif"
-# named colours recoloured to the brand palette, used by the priority labels:
-# red = Act now, orange = Prepare (dark cherry), violet = Watch, gray = Normal
+# named colours recoloured to the priority scale in dashboard/config.py:
+# red = Act now, orange = Prepare, yellow = Watch, gray = Normal
 redColor = "#F8423A"
-orangeColor = "#621244"
-violetColor = "#9063CD"
+orangeColor = "#E69F00"
+yellowColor = "#F0E442"
 grayColor = "#5F6366"

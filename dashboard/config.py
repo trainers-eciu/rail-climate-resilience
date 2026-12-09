@@ -41,27 +41,52 @@ BRAND_BLACK = "#000000"
 # darker grey derived from the brand grey, readable as text on white
 MUTED_GREY = "#5F6366"
 
-# priority from urgent to calm, neighbours differ in lightness and line width so the
-# map also reads for colour-blind viewers
+# colour-blind safe status and data colours (Okabe-Ito), used next to the brand colours
+STATUS_ORANGE = "#E69F00"
+STATUS_YELLOW = "#F0E442"
+DATA_GREEN = "#009E73"
+DATA_LIGHT_GREEN = "#8FD1B8"
+DATA_BLUE = "#0072B2"
+
+# priority from urgent to calm, a warning scale that starts at the brand red. Neighbours
+# differ in lightness and line width, so the map also reads for colour-blind viewers
 PRIORITY_COLOURS = {
     "Act now": BRAND_RED,
-    "Prepare": BRAND_DARK_CHERRY,
-    "Watch": BRAND_VIOLET,
-    "Normal": BRAND_GREY,
+    "Prepare": STATUS_ORANGE,
+    "Watch": STATUS_YELLOW,
+    "Normal": MUTED_GREY,
 }
-PRIORITY_LINE_WEIGHTS = {"Act now": 7, "Prepare": 5, "Watch": 4, "Normal": 3}
+PRIORITY_LINE_WEIGHTS = {"Act now": 7, "Prepare": 5, "Watch": 4, "Normal": 2}
+# dark outline under the priority lines, so light colours stay visible on the basemap
+CASING_COLOUR = "#333333"
+CASING_EXTRA_WEIGHT = 2
 # Streamlit colour names for the priority labels, recoloured in .streamlit/config.toml
-BadgeColour = Literal["red", "orange", "violet", "gray"]
+BadgeColour = Literal["red", "orange", "yellow", "gray"]
 PRIORITY_BADGE_COLOURS: dict[str, BadgeColour] = {
     "Act now": "red",
     "Prepare": "orange",
-    "Watch": "violet",
+    "Watch": "yellow",
     "Normal": "gray",
 }
-REACH_WIRE_COLOUR = BRAND_RED
+
+# extra map layers have their own colours and a dashed line, so they never look like a
+# priority level
+REACH_WIRE_COLOUR = BRAND_VIOLET
 REACH_TRACK_COLOUR = BRAND_DARK_CHERRY
-ZONE_COLOURS = {1: BRAND_VIOLET, 2: BRAND_LILAC}
-LAYER_LINE_WEIGHT = 6
+ZONE_COLOURS = {1: DATA_GREEN, 2: DATA_LIGHT_GREEN}
+HOTSPOT_COLOUR = BRAND_VIOLET
+FORECAST_POINT_COLOUR = DATA_BLUE
+ASSET_COLOUR = BRAND_BLACK
+LAYER_LINE_WEIGHT = 5
+LAYER_DASH = "8 6"
+
+# calm basemap first, OpenStreetMap as a switchable alternative
+BASEMAPS = {"Light grey map": "Esri.WorldGrayCanvas", "OpenStreetMap": "OpenStreetMap"}
+MAP_HEIGHT_PX = 550
+# zoom level when a problem stretch is shown on the map
+FOCUS_ZOOM = 14
+FOCUS_COLOUR = BRAND_RED
+FOCUS_OUTLINE_COLOUR = BRAND_BLACK
 CHART_COLOURS = {
     "air": MUTED_GREY,
     "rail": BRAND_RED,
@@ -69,7 +94,6 @@ CHART_COLOURS = {
     "threshold": BRAND_BLACK,
     "assumption": BRAND_DARK_CHERRY,
 }
-MAP_HEIGHT_PX = 550
 
 # demo data: fixed seed and forecast time, so every run writes the same files
 DEMO_SEED = 42

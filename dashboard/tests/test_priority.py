@@ -64,6 +64,8 @@ def test_alert_table_groups_neighbours():
     stations = [("A", 0.0), ("B", 10.0)]
     table = alert_table(add_alert_priority(alerts, segments), segments, stations)
     assert list(table["Ref"]) == ["VK-000 to VK-001", "VK-003"]
+    assert list(table["first_position"]) == [0, 3]
+    assert list(table["last_position"]) == [1, 3]
     assert list(table["Place"]) == [
         "0-2 km past A towards B",
         "3-4 km past A towards B",
