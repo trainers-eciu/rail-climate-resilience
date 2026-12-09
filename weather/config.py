@@ -120,6 +120,17 @@ RAIL_REFLECTANCE = 0.25
 RAIL_H_EFF_W_M2K = 40.0
 # reflectance for the optional white-coating scenario (not a measured value)
 COATED_RAIL_REFLECTANCE = 0.70
+# clear-sky midday radiation used to state the model's rise above air ("full sun")
+FULL_SUN_WM2 = 850.0
+# rail model variants rerun in every replay, as (reflectance, h_eff in W/(m²·K)): a
+# cooler and a hotter end that give about +13 and +19°C in full sun (the estimate's
+# uncertainty range), and the white-coating scenario
+RAIL_MODEL_CASES = {
+    "cooler end": (0.30, 45.0),
+    "central": (RAIL_REFLECTANCE, RAIL_H_EFF_W_M2K),
+    "hotter end": (0.20, 35.0),
+    "coating scenario": (COATED_RAIL_REFLECTANCE, RAIL_H_EFF_W_M2K),
+}
 
 # --- alert rules ---
 

@@ -46,6 +46,9 @@ Every segment takes the alerts of the forecast point nearest to its centre.
 
 ## Rail temperature model (estimate)
 
+Uncertainty about ±3°C in full sun, checked against published figures in
+[`CALIBRATION.md`](CALIBRATION.md).
+
 ```
 T_rail = T_air + (1 − R) × G / h_eff
 ```
@@ -133,6 +136,9 @@ Each replay writes to `snapshots/replay_<event>/`:
   only) or `missed` (observed only). `first_warning_run` is the earliest morning that
   flagged that day, `lead_time_h` its hours to the first hour over the threshold.
 - `chart_lead_times.png`: segment-days by warning time, per hazard.
+- `rail_sensitivity.csv`: the event's highest rail temperature and rail alert
+  segment-days with the cooler and hotter end of the rail model's ±3°C range and the
+  white-coating scenario (`RAIL_MODEL_CASES` in `config.py`). See `CALIBRATION.md`.
 
 The engine only looks 72 h ahead, so a lead time can never be longer than about 72 h.
 

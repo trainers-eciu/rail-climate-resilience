@@ -29,5 +29,10 @@ Median lead time of all hits: 42 h.
 - Some severity was under-forecast: 107 wind and 131 rain segment-days were flagged as
   hazardous but reached severe.
 
+## Rail model sensitivity
+
+`rail_sensitivity.csv`: no rail alerts in any case (highest rail 27.5 to 31.5°C), as
+expected for a cool, stormy day. See `weather/CALIBRATION.md`.
+
 "Observed" means the most recent forecast for each hour (short-range model), not station
 measurements. Lead times are on the safe side, see the weather README.

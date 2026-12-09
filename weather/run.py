@@ -65,16 +65,69 @@ def simulated_forecast(
     return pd.concat(tables, ignore_index=True)
 
 
-def with_rail_temp(forecast: pd.DataFrame) -> pd.DataFrame:
+def with_rail_temp(
+    forecast: pd.DataFrame,
+    reflectance: float = config.RAIL_REFLECTANCE,
+    h_eff_w_m2k: float = config.RAIL_H_EFF_W_M2K,
+) -> pd.DataFrame:
     """Copy of `forecast` with the estimated rail temperature added"""
     forecast = forecast.copy()
     forecast["rail_temp_c"] = rail_model.estimate_rail_temp_c(
         forecast["air_temp_c"],
         forecast["radiation_wm2"],
-        config.RAIL_REFLECTANCE,
-        config.RAIL_H_EFF_W_M2K,
+        reflectance,
+        h_eff_w_m2k,
     ).round(1)
     return forecast
+
+
+def rail_sensitivity(
+    archive: pd.DataFrame,
+    points: pd.DataFrame,
+    segment_map: pd.DataFrame,
+    days: list,
+) -> pd.DataFrame:
+    """
+    How the event's rail result changes with the rail model's two constants.
+
+    For every case in RAIL_MODEL_CASES: the rise above air in full sun, the highest
+    observed rail temperature on the line during the event, and the number of segment-days
+    at or above the 50°C rule (team assumption), all on the most recent forecast.
+    """
+    rows = []
+    for case, (reflectance, h_eff_w_m2k) in config.RAIL_MODEL_CASES.items():
+        highest_c = float("-inf")
+        point_tables = []
+        for point in points.itertuples():
+            latest = with_rail_temp(
+                archive[
+                    (archive["point_id"] == point.point_id) & (archive["lead_day"] == 0)
+                ],
+                reflectance,
+                h_eff_w_m2k,
+            )
+            in_event = latest["time"].dt.date.isin(days)
+            highest_c = max(highest_c, float(latest.loc[in_event, "rail_temp_c"].max()))
+            table = replay.observed_alerts(latest, days, str(point.area))
+            table = table[table["hazard"] == "rail"]
+            table.insert(0, "point_id", str(point.point_id))
+            point_tables.append(table)
+        rail_rows = pd.concat(point_tables, ignore_index=True)
+        segment_days = len(segment_map.merge(rail_rows, on="point_id"))
+        rise_c = rail_model.estimate_rail_temp_c(
+            0.0, config.FULL_SUN_WM2, reflectance, h_eff_w_m2k
+        )
+        rows.append(
+            {
+                "case": case,
+                "reflectance": reflectance,
+                "h_eff_w_m2k": h_eff_w_m2k,
+                "rise_in_full_sun_c": round(rise_c, 1),
+                "highest_rail_c": round(highest_c, 1),
+                "rail_alert_segment_days": segment_days,
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def segment_alerts(
@@ -249,6 +302,8 @@ def run_replay(event_name: str) -> None:
         title_prefix,
     )
     lead_times.to_csv(output_dir / "lead_times.csv", index=False)
+    sensitivity = rail_sensitivity(archive, points, segment_map, days)
+    sensitivity.to_csv(output_dir / "rail_sensitivity.csv", index=False)
     lead_chart = output_dir / "chart_lead_times.png"
     charts.lead_time_chart(lead_times, event.title, lead_chart)
 
@@ -262,6 +317,8 @@ def run_replay(event_name: str) -> None:
             f"hits warned at least 24 h ahead: {early_share:.0%}, "
             f"median lead time {hits['lead_time_h'].median():.0f} h"
         )
+    print("rail model sensitivity (most recent forecast, estimate):")
+    print(sensitivity.to_string(index=False))
     print(f"written to {output_dir}")
     print("charts: " + ", ".join(path.name for path in chart_paths + [lead_chart]))
 

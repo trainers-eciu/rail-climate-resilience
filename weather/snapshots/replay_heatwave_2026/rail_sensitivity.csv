@@ -1,0 +1,5 @@
+case,reflectance,h_eff_w_m2k,rise_in_full_sun_c,highest_rail_c,rail_alert_segment_days
+cooler end,0.3,45.0,13.2,45.3,0
+central,0.25,40.0,15.9,47.8,0
+hotter end,0.2,35.0,19.4,51.1,262
+coating scenario,0.7,40.0,6.4,38.9,0

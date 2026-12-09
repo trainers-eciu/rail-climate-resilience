@@ -24,5 +24,12 @@ LHMT "kaitra" (3+ days with a daily max of 30°C or more).
   on 28 June (37.9°C air). The most recent forecast stayed under 50°C there, so these 21
   segment-days count as false alarms. Rail temperature is an estimate.
 
+## Rail model sensitivity
+
+`rail_sensitivity.csv` reruns the rail estimate with the cooler and hotter end of its
+±3°C range and the white-coating scenario. Central: highest rail 47.8°C, no alerts.
+Hotter end: 51.1°C, 262 rail alert segment-days. Coating scenario: 38.9°C. See
+`weather/CALIBRATION.md`.
+
 "Observed" means the most recent forecast for each hour (short-range model), not station
 measurements. Lead times are on the safe side, see the weather README.
