@@ -36,3 +36,10 @@ dev = [
 
 [tool.uv]
 package = false
+
+[tool.ruff]
+# folders with flat imports, so their modules count as first-party
+src = [".", "dashboard"]
+
+[tool.ty.environment]
+extra-paths = ["dashboard"]
