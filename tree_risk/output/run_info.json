@@ -1,0 +1,10 @@
+{
+  "phase": "final",
+  "route_length_km": 376.539,
+  "segments": 377,
+  "osm_snapshot_date": "2026-12-07",
+  "osm_downloaded_utc": "2026-12-08T17:29:00+00:00",
+  "zone1_m": 6.0,
+  "zone2_m": 10.0,
+  "reach_margin_m": 0.0
+}

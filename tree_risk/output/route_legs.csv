@@ -1,0 +1,7 @@
+from,to,length_km,service_track_m,gap_bridges,gap_bridge_m
+Vilnius,Kaišiadorys,66.856,456.100,0,0
+Kaišiadorys,Radviliškis,125.780,208.100,0,0
+Radviliškis,Šiauliai,19.778,0.000,0,0
+Šiauliai,Telšiai,70.371,0.000,0,0
+Telšiai,Plungė,28.174,0.000,0,0
+Plungė,Klaipėda,65.581,340.700,0,0
