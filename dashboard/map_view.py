@@ -189,8 +189,9 @@ def risk_map(
     position and a label), the map zooms to that stretch and highlights it.
     """
     fmap = folium.Map(tiles=None)
-    for name, tiles in config.BASEMAPS.items():
-        folium.TileLayer(tiles, name=name).add_to(fmap)
+    # only the first basemap is shown at start, the others wait in the layer box
+    for index, (name, tiles) in enumerate(config.BASEMAPS.items()):
+        folium.TileLayer(tiles, name=name, show=index == 0).add_to(fmap)
     min_lon, min_lat, max_lon, max_lat = segments.total_bounds
     fmap.fit_bounds([[min_lat, min_lon], [max_lat, max_lon]])
     tooltip = {
