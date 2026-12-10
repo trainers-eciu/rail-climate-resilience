@@ -109,6 +109,11 @@ BASEMAPS = {
 MAP_HEIGHT_PX = 550
 # space around the whole line in the start view, so both ends stay in sight
 MAP_PADDING_PX = 30
+# the layer box stays open on maps at least this large, smaller maps (phones) fold it into
+# its button. At 12 px the open box is about 240x200 px, about a tenth of a laptop map
+LAYER_BOX_FONT_PX = 12
+LAYER_BOX_OPEN_MIN_WIDTH_PX = 600
+LAYER_BOX_OPEN_MIN_HEIGHT_PX = 450
 # relative widths of the five top metrics, the last one holds a km range and needs more room
 METRIC_COLUMN_WIDTHS = [1, 1, 1, 1, 1.8]
 # tab labels, larger and bolder than body text so the tabs stand out as navigation

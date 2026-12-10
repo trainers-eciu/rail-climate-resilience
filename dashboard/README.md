@@ -50,7 +50,8 @@ on a greyscale background.
   line is visible even with every layer off.
 - **Hover a stretch** to see its place, priority, alerts, forest zone and how many metres
   of it trees can hit the wires.
-- **Switch layers** with the layer button in the upper right corner:
+- **Switch layers** in the box in the upper right corner (on small maps, such as phones,
+  it folds into a layer button):
   - background: "Greyscale" (default) or "Colour",
   - extra layers, drawn as dashed lines: trees that can hit the wires, trees that can
     fall on the track, and forest within 10 m of the track,

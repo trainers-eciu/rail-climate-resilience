@@ -577,13 +577,11 @@ def main() -> None:
     wire_range = data.sensitivity[
         data.sensitivity["layer"] == config.SENSITIVITY_WIRE_LAYER
     ]["reach_km"]
-    low_km = wire_range.min()
-    high_km = wire_range.max()
     columns[4].metric(
-        f"Trees can hit the wires ({km_range_text(low_km, high_km)})",
-        f"about {(low_km + high_km) / 2:.0f} km",
-        help="Screening result. The range comes from different tree height and distance "
-        "cut-offs. Needs field checks.",
+        "Trees can hit the wires",
+        km_range_text(wire_range.min(), wire_range.max()),
+        help="Screening result from the tree data, the same in every scenario. The range "
+        "comes from different tree height and distance cut-offs. Needs field checks.",
         border=True,
     )
 

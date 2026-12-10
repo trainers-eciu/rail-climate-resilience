@@ -35,6 +35,11 @@ LAYER_EXPLANATIONS = {
 LEGEND_TEMPLATE = """
 {% macro html(this, kwargs) %}
 <style>
+.leaflet-control-layers { font: BOX_FONTpx Arial, sans-serif; line-height: 1.25; }
+@media (min-width: OPEN_WIDTHpx) and (min-height: OPEN_HEIGHTpx) {
+  .leaflet-control-layers-list { display: block !important; }
+  .leaflet-control-layers-toggle { display: none !important; }
+}
 @media (max-width: NARROWpx) {
   .legend-extra { display: none; }
 }
@@ -70,14 +75,15 @@ def add_legend(fmap: folium.Map) -> None:
     Static legend in the lower left corner, every colour appears once.
 
     On a narrow map (a phone) the legend shows only the priority colours, so the map
-    stays visible. The layer box is folded into its button on every screen.
+    stays visible. The layer box stays open when the map is large enough to hold it
+    without hiding much (a laptop or bigger), and folds into its button otherwise.
     """
     rows = ["<b>Priority</b><br>"]
     for label, colour in config.PRIORITY_COLOURS.items():
         weight = config.PRIORITY_LINE_WEIGHTS[label]
         rows.append(legend_row(colour, weight, label, dashed=False))
     rows.append('<div class="legend-extra">')
-    rows.append("<b>Extra layers</b> (layer button, top right)<br>")
+    rows.append("<b>Extra layers</b> (switch on top right)<br>")
     weight = config.LAYER_LINE_WEIGHT
     layer_rows = [
         (config.REACH_WIRE_COLOUR, "Trees can hit the wires"),
@@ -91,8 +97,12 @@ def add_legend(fmap: folium.Map) -> None:
     rows.append(legend_dot(config.FORECAST_POINT_COLOUR, "Forecast point"))
     rows.append(legend_dot(config.ASSET_COLOUR, "Level crossing or substation"))
     rows.append("</div>")
-    template = LEGEND_TEMPLATE.replace("ROWS", "".join(rows)).replace(
-        "NARROW", str(config.NARROW_MAX_WIDTH_PX)
+    template = (
+        LEGEND_TEMPLATE.replace("ROWS", "".join(rows))
+        .replace("NARROW", str(config.NARROW_MAX_WIDTH_PX))
+        .replace("BOX_FONT", str(config.LAYER_BOX_FONT_PX))
+        .replace("OPEN_WIDTH", str(config.LAYER_BOX_OPEN_MIN_WIDTH_PX))
+        .replace("OPEN_HEIGHT", str(config.LAYER_BOX_OPEN_MIN_HEIGHT_PX))
     )
     legend = MacroElement()
     legend._template = Template(template)
