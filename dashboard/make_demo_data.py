@@ -66,9 +66,19 @@ RAIN_DAY_OFFSET = 2
 RAIN_START_HOUR = 2
 RAIN_LENGTH_H = 8
 RAIN_TOTAL_MM = 22.0
-# calm summer weather everywhere else
-MAX_AIR_C = 24.0
-DAILY_AIR_RANGE_C = 16.0
+# calm summer weather everywhere else: warmer inland, cooler at the coast, with a small
+# random difference per point and per day, so every forecast point looks different
+MAX_AIR_INLAND_C = 26.0
+MAX_AIR_COAST_C = 21.0
+COAST_KM = 376.0
+POINT_SPREAD_C = 0.8
+DAY_SPREAD_C = 1.0
+DAILY_AIR_RANGE_C = 14.0
+# hour-to-hour noise, different per point (some places smooth, most jagged): the air
+# noise and gust noise scale and the cloudiness that cuts the sun are drawn per point
+AIR_NOISE_RANGE_C = (0.2, 1.5)
+GUST_NOISE_RANGE_MS = (0.5, 2.0)
+CLOUDINESS_RANGE = (0.0, 0.7)
 BASE_WIND_MS = 4.0
 GUST_FACTOR = 1.5
 PEAK_RADIATION_WM2 = 850.0
@@ -106,11 +116,24 @@ def point_forecast(
     hours = times.hour.to_numpy()
     day_offsets = np.array([(time.date() - run_date).days for time in times])
 
+    share_to_coast = min(km / COAST_KM, 1.0)
+    point_max_c = MAX_AIR_INLAND_C + share_to_coast * (
+        MAX_AIR_COAST_C - MAX_AIR_INLAND_C
+    )
+    point_max_c += rng.normal(0, POINT_SPREAD_C)
+    day_shift_c = rng.normal(0, DAY_SPREAD_C, day_offsets.max() + 1)[day_offsets]
     half_range = DAILY_AIR_RANGE_C / 2
-    air_c = MAX_AIR_C - half_range + half_range * np.sin(2 * np.pi * (hours - 9) / 24)
-    radiation = PEAK_RADIATION_WM2 * np.clip(np.sin(np.pi * (hours - 5) / 16), 0, None)
+    daily_cycle = half_range * np.sin(2 * np.pi * (hours - 9) / 24)
+    air_noise_c = rng.normal(
+        0, rng.uniform(AIR_NOISE_RANGE_C[0], AIR_NOISE_RANGE_C[1]), len(times)
+    )
+    air_c = point_max_c + day_shift_c - half_range + daily_cycle + air_noise_c
+    clear_sky = PEAK_RADIATION_WM2 * np.clip(np.sin(np.pi * (hours - 5) / 16), 0, None)
+    cloudiness = rng.uniform(CLOUDINESS_RANGE[0], CLOUDINESS_RANGE[1])
+    radiation = clear_sky * rng.uniform(1 - cloudiness, 1, len(times))
 
-    gust_ms = BASE_WIND_MS * GUST_FACTOR + rng.normal(0, 1, len(times))
+    gust_noise_ms = rng.uniform(GUST_NOISE_RANGE_MS[0], GUST_NOISE_RANGE_MS[1])
+    gust_ms = BASE_WIND_MS * GUST_FACTOR + rng.normal(0, gust_noise_ms, len(times))
     storm_gust_ms = 0.0
     if in_range(km, STORM_KM):
         storm_gust_ms = STORM_EDGE_GUST_MS
