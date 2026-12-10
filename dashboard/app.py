@@ -14,8 +14,8 @@ from loader import DashboardData, load_data
 from map_view import LAYER_EXPLANATIONS, risk_map
 from places import (
     Stations,
-    distance_label,
     point_label,
+    position_name,
     range_label,
     stations_from_table,
     stretch,
@@ -33,6 +33,7 @@ from priority import (
 
 DAY_FORMAT = "%a %d %b"
 TIME_FORMAT = "%a %d %b, %H:%M"
+DATE_TIME_YEAR_FORMAT = "%a %d %b %Y, %H:%M"
 ZONE_TEXT = {
     1: "within 6 m (Zone 1)",
     2: "6 to 10 m (Zone 2)",
@@ -41,6 +42,7 @@ ZONE_TEXT = {
 CARD_COLUMNS = 2
 OVERVIEW_TOP_ACTIONS = 4
 TABS_KEY = "main_tabs"
+METRICS_KEY = "metrics"
 OVERVIEW_TAB = "Overview"
 OSM_LINK = "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
 
@@ -136,9 +138,27 @@ def clear_focus() -> None:
     st.session_state["focus"] = None
 
 
+def is_long_stretch(length_km: float) -> bool:
+    """True when one midpoint says nothing useful about where the stretch is"""
+    return length_km > config.MAX_STRETCH_KM_FOR_POINT
+
+
+def length_text(length_km: float, lat: float, lon: float) -> str:
+    if is_long_stretch(length_km):
+        return f"{length_km} km of line"
+    return f"{length_km} km of line around {lat}, {lon}"
+
+
 def location_buttons(
-    key: str, first: int, last: int, label: str, lat: float, lon: float
+    key: str,
+    first: int,
+    last: int,
+    label: str,
+    length_km: float,
+    lat: float,
+    lon: float,
 ) -> None:
+    """Show on map, plus an OpenStreetMap link to the midpoint unless the stretch is long"""
     left, right = st.columns(2)
     left.button(
         "Show on map",
@@ -147,9 +167,10 @@ def location_buttons(
         args=(first, last, label),
         width="stretch",
     )
-    right.link_button(
-        "Open in OpenStreetMap", OSM_LINK.format(lat=lat, lon=lon), width="stretch"
-    )
+    if not is_long_stretch(length_km):
+        right.link_button(
+            "Open in OpenStreetMap", OSM_LINK.format(lat=lat, lon=lon), width="stretch"
+        )
 
 
 def action_card(action: dict, key_prefix: str) -> None:
@@ -163,8 +184,9 @@ def action_card(action: dict, key_prefix: str) -> None:
         st.write(action["Suggested action"])
         st.caption(
             f"Starts {action['Starts'].strftime(TIME_FORMAT)} (in {action['Lead time (h)']} h), "
-            f"until {action['Until'].strftime(DAY_FORMAT)}. {action['Length (km)']} km of line "
-            f"around {action['Lat']}, {action['Lon']}. Ref {action['Ref']}"
+            f"until {action['Until'].strftime(DAY_FORMAT)}. "
+            f"{length_text(action['Length (km)'], action['Lat'], action['Lon'])}. "
+            f"Ref {action['Ref']}"
         )
         label = f"{action['Hazard']} ({action['Level'].lower()}): {action['Place']}"
         location_buttons(
@@ -172,6 +194,7 @@ def action_card(action: dict, key_prefix: str) -> None:
             action["first_position"],
             action["last_position"],
             label,
+            action["Length (km)"],
             action["Lat"],
             action["Lon"],
         )
@@ -237,7 +260,7 @@ def inspection_card(item: dict, key_prefix: str) -> None:
         st.caption(
             f"Last run {item['last_run'].strftime(DAY_FORMAT)} ({item['days_since']} days "
             f"before the forecast), next run {item['next_run'].strftime(DAY_FORMAT)}. "
-            f"{item['length_km']} km of line around {item['lat']}, {item['lon']}. "
+            f"{length_text(item['length_km'], item['lat'], item['lon'])}. "
             f"Ref {item['ref']}"
         )
         location_buttons(
@@ -245,6 +268,7 @@ def inspection_card(item: dict, key_prefix: str) -> None:
             item["first"],
             item["last"],
             f"Inspect: {item['place']}",
+            item["length_km"],
             item["lat"],
             item["lon"],
         )
@@ -260,8 +284,8 @@ def run_log_table(
         part_only = run["km_end"] < route_km - 1 or run["km_start"] > 1
         if part_only and stations:
             covered = (
-                f"From {distance_label(stations, run['km_start'])} "
-                f"to {distance_label(stations, run['km_end'])} (part of the line)"
+                f"From {position_name(stations, run['km_start'])} "
+                f"to {position_name(stations, run['km_end'])} (part of the line)"
             )
         rows.append(
             {
@@ -306,6 +330,10 @@ def overview_tab(
         urgent = pd.DataFrame()
         if len(actions):
             urgent = actions[actions["Priority"] == "Act now"]
+            if urgent.empty:
+                urgent = actions[actions["Priority"] == "Prepare"]
+                if not urgent.empty:
+                    st.caption("Nothing needs action now. Next most urgent: Prepare.")
         if urgent.empty:
             st.write("Nothing needs action now.")
         for action in urgent.head(OVERVIEW_TOP_ACTIONS).to_dict("records"):
@@ -462,7 +490,8 @@ def about_tab() -> None:
 def page_style() -> str:
     """
     CSS for what the theme cannot set: larger bold tab labels, and on phones a smaller
-    title, tabs and metric values, so the first screen is not only headers.
+    title, tabs and metric values with the metrics in a 2x2 grid, so the first screen is
+    not only headers.
     """
     return (
         "<style>"
@@ -480,6 +509,12 @@ def page_style() -> str:
         f' [data-testid="stTab"] p {{ font-size: {config.NARROW_TAB_FONT_SIZE_REM}rem; }}'
         ' [data-testid="stMetricValue"] {'
         f" font-size: {config.NARROW_METRIC_VALUE_SIZE_REM}rem; }}"
+        f' .st-key-{METRICS_KEY} [data-testid="stHorizontalBlock"] {{'
+        " flex-direction: row; flex-wrap: wrap; }"
+        f' .st-key-{METRICS_KEY} [data-testid="stColumn"] {{'
+        " min-width: calc(50% - 1rem) !important; flex: 1 1 calc(50% - 1rem) !important; }"
+        f' .st-key-{METRICS_KEY} [data-testid="stColumn"]:last-child {{'
+        " flex-basis: 100% !important; }"
         " }"
         "</style>"
     )
@@ -504,7 +539,7 @@ def main() -> None:
     as_of = forecast_time(data)
 
     st.caption(
-        f"Decision-support prototype. Forecast from {as_of.strftime(TIME_FORMAT)} "
+        f"Decision-support prototype. Forecast from {as_of.strftime(DATE_TIME_YEAR_FORMAT)} "
         f"({config.TIMEZONE}). Student prototype, not an official product of the railway "
         "operator."
     )
@@ -533,16 +568,20 @@ def main() -> None:
 
     segments, actions = prepared_tables(folder)
 
-    columns = st.columns(config.METRIC_COLUMN_WIDTHS)
+    # the key gives the row a CSS class, so phones can show it as a 2x2 grid
+    with st.container(key=METRICS_KEY):
+        columns = st.columns(config.METRIC_COLUMN_WIDTHS)
     counts = segments["priority"].value_counts()
     for column, label in zip(columns, PRIORITY_LABELS.values()):
         column.metric(label, f"{int(counts.get(label, 0))} km", border=True)
     wire_range = data.sensitivity[
         data.sensitivity["layer"] == config.SENSITIVITY_WIRE_LAYER
     ]["reach_km"]
+    low_km = wire_range.min()
+    high_km = wire_range.max()
     columns[4].metric(
-        "Trees can hit the wires",
-        km_range_text(wire_range.min(), wire_range.max()),
+        f"Trees can hit the wires ({km_range_text(low_km, high_km)})",
+        f"about {(low_km + high_km) / 2:.0f} km",
         help="Screening result. The range comes from different tree height and distance "
         "cut-offs. Needs field checks.",
         border=True,

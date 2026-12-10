@@ -35,10 +35,6 @@ LAYER_EXPLANATIONS = {
 LEGEND_TEMPLATE = """
 {% macro html(this, kwargs) %}
 <style>
-@media (min-width: WIDEpx) {
-  .leaflet-control-layers-list { display: block !important; }
-  .leaflet-control-layers-toggle { display: none !important; }
-}
 @media (max-width: NARROWpx) {
   .legend-extra { display: none; }
 }
@@ -73,16 +69,15 @@ def add_legend(fmap: folium.Map) -> None:
     """
     Static legend in the lower left corner, every colour appears once.
 
-    On a narrow map (a phone) the legend shows only the priority colours and the layer
-    box is folded into its button, so the map stays visible. On a wide map the layer box
-    stays open.
+    On a narrow map (a phone) the legend shows only the priority colours, so the map
+    stays visible. The layer box is folded into its button on every screen.
     """
     rows = ["<b>Priority</b><br>"]
     for label, colour in config.PRIORITY_COLOURS.items():
         weight = config.PRIORITY_LINE_WEIGHTS[label]
         rows.append(legend_row(colour, weight, label, dashed=False))
     rows.append('<div class="legend-extra">')
-    rows.append("<b>Extra layers</b> (switch on top right)<br>")
+    rows.append("<b>Extra layers</b> (layer button, top right)<br>")
     weight = config.LAYER_LINE_WEIGHT
     layer_rows = [
         (config.REACH_WIRE_COLOUR, "Trees can hit the wires"),
@@ -96,10 +91,8 @@ def add_legend(fmap: folium.Map) -> None:
     rows.append(legend_dot(config.FORECAST_POINT_COLOUR, "Forecast point"))
     rows.append(legend_dot(config.ASSET_COLOUR, "Level crossing or substation"))
     rows.append("</div>")
-    template = (
-        LEGEND_TEMPLATE.replace("ROWS", "".join(rows))
-        .replace("WIDE", str(config.NARROW_MAX_WIDTH_PX + 1))
-        .replace("NARROW", str(config.NARROW_MAX_WIDTH_PX))
+    template = LEGEND_TEMPLATE.replace("ROWS", "".join(rows)).replace(
+        "NARROW", str(config.NARROW_MAX_WIDTH_PX)
     )
     legend = MacroElement()
     legend._template = Template(template)
@@ -222,7 +215,10 @@ def risk_map(
     for index, (name, tiles) in enumerate(config.BASEMAPS.items()):
         folium.TileLayer(tiles, name=name, show=index == 0).add_to(fmap)
     min_lon, min_lat, max_lon, max_lat = segments.total_bounds
-    fmap.fit_bounds([[min_lat, min_lon], [max_lat, max_lon]])
+    fmap.fit_bounds(
+        [[min_lat, min_lon], [max_lat, max_lon]],
+        padding=(config.MAP_PADDING_PX, config.MAP_PADDING_PX),
+    )
     tooltip = {
         "place": "Place",
         "priority": "Priority",

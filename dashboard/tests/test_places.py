@@ -25,3 +25,7 @@ def test_range_label_across_a_station():
         range_label(STATIONS, 60.0, 70.0)
         == "from 60 km past Vilnius to 3 km past Kaišiadorys"
     )
+
+
+def test_range_label_from_station_to_station_has_no_at():
+    assert range_label(STATIONS, 0.0, 191.5) == "from Vilnius to Radviliškis"

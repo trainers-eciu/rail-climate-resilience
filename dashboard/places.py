@@ -50,6 +50,11 @@ def distance_label(stations: Stations, km: float) -> str:
     return f"{distance_km:.0f} km past {name}"
 
 
+def position_name(stations: Stations, km: float) -> str:
+    """Position without "at", for use after "from" or "to", e.g. "Vilnius" or "13 km past Kaišiadorys" """
+    return distance_label(stations, km).removeprefix("at ")
+
+
 def point_label(stations: Stations, km: float) -> str:
     """Label for one position with the direction, e.g. "13 km past Kaišiadorys towards Radviliškis" """
     index = station_before(stations, km)
@@ -64,7 +69,7 @@ def range_label(stations: Stations, km_start: float, km_end: float) -> str:
     first = station_before(stations, km_start)
     last = station_before(stations, km_end)
     if first != last:
-        return f"from {distance_label(stations, km_start)} to {distance_label(stations, km_end)}"
+        return f"from {position_name(stations, km_start)} to {position_name(stations, km_end)}"
     name, station_km = stations[first]
     start_km = round(km_start - station_km)
     end_km = round(km_end - station_km)

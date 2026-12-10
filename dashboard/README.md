@@ -28,11 +28,13 @@ Marker files in a scenario folder label its data with a banner:
 
 With no marker file, the data is shown as real.
 
-The screen has five tabs: an overview with the map and the most urgent actions, the
-actions as cards (the first 12, all of them in a table below), the inspection list, the
-forecast charts per point (the 72 h after the forecast run, even when `forecast.csv`
-covers more), and how it works. Only the open tab is built. The layout works on phones:
-there the legend shows only the priority colours and the layer box folds into a button.
+The screen has five tabs: an overview with the map and the most urgent actions (Act now,
+or Prepare when nothing is Act now), the actions as cards (the first 12, all of them in a
+table below), the inspection list, the forecast charts per point (the 72 h after the
+forecast run, even when `forecast.csv` covers more, with a ±3°C band for the rail
+estimate), and how it works. Only the open tab is built. The layout works on phones:
+there the metrics form a 2x2 grid and the legend shows only the priority colours. Cards
+for stretches over 20 km show no single coordinate or OpenStreetMap link.
 Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
 Radviliškis"). Internal segment IDs appear only as small "Ref" text.
 
@@ -48,7 +50,7 @@ on a greyscale background.
   line is visible even with every layer off.
 - **Hover a stretch** to see its place, priority, alerts, forest zone and how many metres
   of it trees can hit the wires.
-- **Switch layers** in the box in the upper right corner:
+- **Switch layers** with the layer button in the upper right corner:
   - background: "Greyscale" (default) or "Colour",
   - extra layers, drawn as dashed lines: trees that can hit the wires, trees that can
     fall on the track, and forest within 10 m of the track,

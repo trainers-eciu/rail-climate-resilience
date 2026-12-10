@@ -32,6 +32,8 @@ RAIN_HAZARDOUS_MM_12H = 15.0
 RAIN_SEVERE_MM_12H = 50.0
 # team assumption, not an official criterion
 RAIL_SPEED_LIMIT_C = 50.0
+# rail model uncertainty in full sun, from the weather calibration note
+RAIL_UNCERTAINTY_C = 3.0
 
 # diagnostic train interval, about two weeks (stated assumption)
 DIAGNOSTIC_INTERVAL_DAYS = 14
@@ -105,6 +107,8 @@ BASEMAPS = {
     "Colour": "OpenStreetMap",
 }
 MAP_HEIGHT_PX = 550
+# space around the whole line in the start view, so both ends stay in sight
+MAP_PADDING_PX = 30
 # relative widths of the five top metrics, the last one holds a km range and needs more room
 METRIC_COLUMN_WIDTHS = [1, 1, 1, 1, 1.8]
 # tab labels, larger and bolder than body text so the tabs stand out as navigation
@@ -126,6 +130,8 @@ FOCUS_OUTLINE_COLOUR = BRAND_BLACK
 CHART_COLOURS = {
     "air": MUTED_GREY,
     "rail": BRAND_RED,
+    # brand red at low opacity, for the rail model range
+    "rail_band": "rgba(248, 66, 58, 0.15)",
     "gust": BRAND_VIOLET,
     "threshold": BRAND_BLACK,
     "assumption": BRAND_DARK_CHERRY,
@@ -133,6 +139,8 @@ CHART_COLOURS = {
 
 # most cards shown in the Actions tab, the full list is in the table below them
 MAX_ACTION_CARDS = 12
+# stretches longer than this get no midpoint coordinate or OpenStreetMap link on their card
+MAX_STRETCH_KM_FOR_POINT = 20
 
 # scenarios the app can switch between: label -> folder in DATA_DIR, the first is the default
 SCENARIOS = {
@@ -152,7 +160,11 @@ DEMO_REPLAYS = {
     ),
     "heatwave_2026": (
         "replay_heatwave_2026",
-        "Replay of the 27 June to 1 July 2026 heatwave, as forecast on 26 June 2026 at 06:00",
+        (
+            "Replay of the 27 June to 1 July 2026 heatwave, as forecast on 26 June 2026 at "
+            "06:00. Later forecasts kept the rail just under 50°C (highest 47.8°C), so the "
+            "rail alerts shown here turned out to be a false alarm"
+        ),
     ),
 }
 # simulated local storm: forecast run and length

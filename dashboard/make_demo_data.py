@@ -82,7 +82,9 @@ CLOUDINESS_RANGE = (0.0, 0.7)
 BASE_WIND_MS = 4.0
 GUST_FACTOR = 1.5
 PEAK_RADIATION_WM2 = 850.0
-# rail model from the weather brief: rail = air + (1 - reflectance) * radiation / h_eff
+# rail model copied from the weather engine (RAIL_REFLECTANCE, RAIL_H_EFF_W_M2K in
+# weather/config.py): rail = air + (1 - reflectance) * radiation / h_eff. Keep in step
+# by hand, the simulated storm does not import the weather engine
 RAIL_REFLECTANCE = 0.25
 RAIL_H_EFF_WM2K = 40.0
 
@@ -177,7 +179,9 @@ def point_alerts(
     if area == "coastal":
         severe_gust_ms = config.GUST_SEVERE_COASTAL_MS
 
-    # (hazard, column, [(level, threshold, rule)] from most to least severe)
+    # the thresholds are the official criteria in dashboard/config.py, the same values as
+    # the weather engine (weather/config.py). (hazard, column, [(level, threshold, rule)])
+    # from most to least severe
     checks = [
         (
             "wind",
