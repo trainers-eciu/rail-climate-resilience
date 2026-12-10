@@ -109,6 +109,10 @@ BASEMAPS = {
 MAP_HEIGHT_PX = 550
 # space around the whole line in the start view, so both ends stay in sight
 MAP_PADDING_PX = 30
+# smallest zoom step, finer than whole levels so the start view fits the line tightly
+MAP_ZOOM_STEP = 0.25
+# legend distance from the map bottom on phones, above the map credits that wrap there
+NARROW_LEGEND_BOTTOM_PX = 50
 # the layer box stays open on maps at least this large, smaller maps (phones) fold it into
 # its button. At 12 px the open box is about 240x200 px, about a tenth of a laptop map
 LAYER_BOX_FONT_PX = 12

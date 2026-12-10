@@ -40,11 +40,13 @@ LEGEND_TEMPLATE = """
   .leaflet-control-layers-list { display: block !important; }
   .leaflet-control-layers-toggle { display: none !important; }
 }
+.map-legend { bottom: 20px; }
 @media (max-width: NARROWpx) {
   .legend-extra { display: none; }
+  .map-legend { bottom: NARROW_LEGEND_BOTTOMpx; }
 }
 </style>
-<div style="position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: white;
+<div class="map-legend" style="position: fixed; left: 20px; z-index: 9999; background: white;
      padding: 8px 12px; border: 1px solid #D0D3D4; border-radius: 6px;
      font: 12px Arial, sans-serif; line-height: 18px;">
 ROWS
@@ -99,6 +101,7 @@ def add_legend(fmap: folium.Map) -> None:
     rows.append("</div>")
     template = (
         LEGEND_TEMPLATE.replace("ROWS", "".join(rows))
+        .replace("NARROW_LEGEND_BOTTOM", str(config.NARROW_LEGEND_BOTTOM_PX))
         .replace("NARROW", str(config.NARROW_MAX_WIDTH_PX))
         .replace("BOX_FONT", str(config.LAYER_BOX_FONT_PX))
         .replace("OPEN_WIDTH", str(config.LAYER_BOX_OPEN_MIN_WIDTH_PX))
@@ -220,7 +223,8 @@ def risk_map(
     input columns, sorted by km with a default index. With focus (first and last segment
     position and a label), the map zooms to that stretch and highlights it.
     """
-    fmap = folium.Map(tiles=None)
+    # quarter zoom steps, so the whole line fills narrow maps too
+    fmap = folium.Map(tiles=None, zoom_snap=config.MAP_ZOOM_STEP)
     # only the first basemap is shown at start, the others wait in the layer box
     for index, (name, tiles) in enumerate(config.BASEMAPS.items()):
         folium.TileLayer(tiles, name=name, show=index == 0).add_to(fmap)
