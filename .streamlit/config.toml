@@ -1,5 +1,9 @@
 # Streamlit reads this file from the folder it is started in: run the app from the repo root
 
+[server]
+# compress the WebSocket messages, the map alone is about 1 MB before compression
+enableWebsocketCompression = true
+
 [browser]
 # don't send usage statistics to Streamlit
 gatherUsageStats = false

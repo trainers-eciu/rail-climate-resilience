@@ -44,10 +44,12 @@ OVERVIEW_TOP_ACTIONS = 4
 TABS_KEY = "main_tabs"
 METRICS_KEY = "metrics"
 OVERVIEW_TAB = "Overview"
+# spinner text while a tab is built, Streamlit shows it only after 0.5 s
+LOADING_TEXT = "Loading..."
 OSM_LINK = "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Loading the data...")
 def cached_data(folder: str) -> DashboardData:
     """Input files of one scenario, read once per server, because they never change while it runs"""
     return load_data(config.DATA_DIR / folder)
@@ -60,7 +62,7 @@ def forecast_time(data: DashboardData) -> pd.Timestamp:
     return data.forecast["time"].min()
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Loading the data...")
 def prepared_tables(folder: str) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
     """Segments with priority, alerts and place, and the grouped action table"""
     data = cached_data(folder)
@@ -76,7 +78,7 @@ def prepared_tables(folder: str) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
     return segments, alert_table(prioritised, segments, stations)
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def inspection_table(folder: str) -> pd.DataFrame:
     data = cached_data(folder)
     segments, _ = prepared_tables(folder)
@@ -592,19 +594,19 @@ def main() -> None:
     )
     # only the open tab is built, so a tab switch does not redraw the map
     if overview.open:
-        with overview:
+        with overview, st.spinner(LOADING_TEXT):
             overview_tab(data, segments, actions, stations)
     if actions_view.open:
-        with actions_view:
+        with actions_view, st.spinner(LOADING_TEXT):
             actions_tab(actions)
     if inspection.open:
-        with inspection:
+        with inspection, st.spinner(LOADING_TEXT):
             inspection_tab(data, segments, stations, inspection_table(folder), as_of)
     if forecast.open:
-        with forecast:
+        with forecast, st.spinner(LOADING_TEXT):
             forecast_tab(data, stations, as_of)
     if about.open:
-        with about:
+        with about, st.spinner(LOADING_TEXT):
             about_tab()
 
 
