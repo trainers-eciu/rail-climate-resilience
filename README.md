@@ -10,7 +10,8 @@ Climate-risk screening for a railway line, built on open data. The line is split
 | `dashboard/` | Map and alerts in one screen |
 
 Each folder has its own `README.md` with its entry script, options, data sources and
-outputs.
+outputs. To deploy the dashboard with Docker, see
+[dashboard/README.md](dashboard/README.md#run-with-docker).
 
 ## Setup and run
 
@@ -23,9 +24,13 @@ README). There are two ways to set up the same environment. Pick one.
 and installs the exact versions from `uv.lock` in one step.
 
 ```bash
-uv sync                # runtime packages only
-uv sync --all-groups   # plus dev tools (pytest, ruff, ty, type stubs)
+uv sync   # everything: dashboard, analysis and dev tools
 ```
+
+The packages come in three sets: the dashboard's own (the main list in
+`pyproject.toml`), the `analysis` group (tree-fall layer, weather engine and report
+figures) and the `dev` group (pytest, ruff, ty, type stubs). `uv sync` and `uv run`
+install all three. The Docker image installs only the dashboard's set.
 
 Run a script with `uv run`, which uses the project environment automatically, no
 activation needed:
@@ -80,7 +85,7 @@ Otherwise the package is missing for everyone else.
 
 ## Development
 
-With uv (`uv sync --all-groups` first):
+With uv (`uv sync` first):
 
 ```bash
 uv run pytest            # all tests (dashboard, tree_risk, weather)
@@ -102,7 +107,7 @@ environment with `pip install pytest ruff ty`, then run the same commands withou
 Add or remove packages with uv, then regenerate `requirements.txt` for people without uv:
 
 ```bash
-uv add <package>          # or: uv add --dev <package>
+uv add <package>          # dashboard, or: uv add --group analysis / --dev <package>
 uv export --no-dev --no-hashes --format requirements-txt -o requirements.txt
 ```
 

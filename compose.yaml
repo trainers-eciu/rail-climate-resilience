@@ -1,0 +1,7 @@
+services:
+  dashboard:
+    build: .
+    image: rail-dashboard
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_PORT:-8501}:8501"

@@ -17,6 +17,18 @@ is one folder in `dashboard/data/` with a full set of input files (see
 per server and kept in memory, because they don't change while the app runs. Restart
 the app after changing them.
 
+### Run with Docker
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:8501. For another host port, copy `.env.example` to `.env`
+next to `compose.yaml` and change `DASHBOARD_PORT` there (git ignores `.env`), or set
+it in the shell: `DASHBOARD_PORT=8080 docker compose up -d`. The image
+holds only the dashboard and its `data/` folder, so rebuild it after changing the data.
+Streamlit needs WebSockets: a reverse proxy in front of it must pass them through.
+
 Marker files in a scenario folder label its data with a banner:
 
 | Marker file | Meaning | Banner |

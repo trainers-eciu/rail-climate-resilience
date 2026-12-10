@@ -1,0 +1,14 @@
+.git
+.venv
+**/__pycache__
+**/.ruff_cache
+.pytest_cache
+**/tests
+tree_risk/data
+presentation/
+# local notes, never in an image
+CLAUDE.md
+AGENTS.md
+SPEC.md
+HANDOFF.md
+**/SPEC_GIVEN_TO_*.md

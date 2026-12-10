@@ -4,26 +4,28 @@ version = "0.1.0"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "contextily==1.7.1",
     "folium==1.0.0",
     "geopandas==1.2.1",
-    "matplotlib==3.11.2",
-    "networkx==3.7",
     "numpy==2.5.5",
     "pandas==3.1.2",
     "plotly>=7.2.0",
     "pyogrio==0.13.0",
     "pyproj==3.8.0",
-    "rasterio==1.5.2",
-    "requests==2.34.2",
-    "scipy==1.18.1",
-    "seaborn>=0.13.2",
     "shapely==2.2.0",
     "streamlit>=1.68.0",
     "streamlit-folium>=0.28.1",
 ]
 
 [dependency-groups]
+analysis = [
+    "contextily==1.7.1",
+    "matplotlib==3.11.2",
+    "networkx==3.7",
+    "rasterio==1.5.2",
+    "requests==2.34.2",
+    "scipy==1.18.1",
+    "seaborn>=0.13.2",
+]
 dev = [
     "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
@@ -37,3 +39,5 @@ dev = [
 
 [tool.uv]
 package = false
+# plain `uv sync` and `uv run` install every group, the Docker image only the main list
+default-groups = "all"
