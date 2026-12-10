@@ -34,7 +34,19 @@ LAYER_EXPLANATIONS = {
 
 LEGEND_TEMPLATE = """
 {% macro html(this, kwargs) %}
-<div style="position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: white;
+<style>
+.leaflet-control-layers { font: BOX_FONTpx Arial, sans-serif; line-height: 1.25; }
+@media (min-width: OPEN_WIDTHpx) and (min-height: OPEN_HEIGHTpx) {
+  .leaflet-control-layers-list { display: block !important; }
+  .leaflet-control-layers-toggle { display: none !important; }
+}
+.map-legend { bottom: 20px; }
+@media (max-width: NARROWpx) {
+  .legend-extra { display: none; }
+  .map-legend { bottom: NARROW_LEGEND_BOTTOMpx; }
+}
+</style>
+<div class="map-legend" style="position: fixed; left: 20px; z-index: 9999; background: white;
      padding: 8px 12px; border: 1px solid #D0D3D4; border-radius: 6px;
      font: 12px Arial, sans-serif; line-height: 18px;">
 ROWS
@@ -61,11 +73,18 @@ def legend_dot(colour: str, label: str) -> str:
 
 
 def add_legend(fmap: folium.Map) -> None:
-    """Static legend in the lower left corner, every colour appears once"""
+    """
+    Static legend in the lower left corner, every colour appears once.
+
+    On a narrow map (a phone) the legend shows only the priority colours, so the map
+    stays visible. The layer box stays open when the map is large enough to hold it
+    without hiding much (a laptop or bigger), and folds into its button otherwise.
+    """
     rows = ["<b>Priority</b><br>"]
     for label, colour in config.PRIORITY_COLOURS.items():
         weight = config.PRIORITY_LINE_WEIGHTS[label]
         rows.append(legend_row(colour, weight, label, dashed=False))
+    rows.append('<div class="legend-extra">')
     rows.append("<b>Extra layers</b> (switch on top right)<br>")
     weight = config.LAYER_LINE_WEIGHT
     layer_rows = [
@@ -79,19 +98,28 @@ def add_legend(fmap: folium.Map) -> None:
     rows.append(legend_dot(config.HOTSPOT_COLOUR, "Tree hotspot"))
     rows.append(legend_dot(config.FORECAST_POINT_COLOUR, "Forecast point"))
     rows.append(legend_dot(config.ASSET_COLOUR, "Level crossing or substation"))
+    rows.append("</div>")
+    template = (
+        LEGEND_TEMPLATE.replace("ROWS", "".join(rows))
+        .replace("NARROW_LEGEND_BOTTOM", str(config.NARROW_LEGEND_BOTTOM_PX))
+        .replace("NARROW", str(config.NARROW_MAX_WIDTH_PX))
+        .replace("BOX_FONT", str(config.LAYER_BOX_FONT_PX))
+        .replace("OPEN_WIDTH", str(config.LAYER_BOX_OPEN_MIN_WIDTH_PX))
+        .replace("OPEN_HEIGHT", str(config.LAYER_BOX_OPEN_MIN_HEIGHT_PX))
+    )
     legend = MacroElement()
-    legend._template = Template(LEGEND_TEMPLATE.replace("ROWS", "".join(rows)))
+    legend._template = Template(template)
     fmap.get_root().add_child(legend)
 
 
 def style_from_properties(feature: dict) -> dict:
-    """Folium style read from each feature's colour, weight and dash columns"""
+    """Folium style read from each feature's colour, weight, dash and optional opacity columns"""
     properties = feature["properties"]
     return {
         "color": properties["colour"],
         "weight": properties["weight"],
         "dashArray": properties["dash"],
-        "opacity": 0.9,
+        "opacity": properties.get("opacity", config.LINE_OPACITY),
     }
 
 
@@ -110,13 +138,16 @@ def add_line_layer(
     drawn underneath, so light colours stay visible on the basemap.
     """
     layer = folium.FeatureGroup(name=name, show=show)
+    style_columns = ["colour", "weight", "dash"]
+    if "opacity" in lines.columns:
+        style_columns.append("opacity")
     if with_casing:
-        casing = lines[["geometry"]].copy()
+        casing = lines[["geometry"] + style_columns].copy()
         casing["colour"] = config.CASING_COLOUR
         casing["weight"] = lines["weight"] + config.CASING_EXTRA_WEIGHT
         casing["dash"] = None
         folium.GeoJson(casing, style_function=style_from_properties).add_to(layer)
-    columns = list(tooltip) + ["colour", "weight", "dash", "geometry"]
+    columns = list(tooltip) + style_columns + ["geometry"]
     folium.GeoJson(
         lines[columns],
         style_function=style_from_properties,
@@ -161,8 +192,12 @@ def add_focus(fmap: folium.Map, focus_lines: gpd.GeoDataFrame, label: str) -> No
     highlight = outline.copy()
     highlight["colour"] = config.FOCUS_COLOUR
     highlight["weight"] = config.PRIORITY_LINE_WEIGHTS["Act now"]
-    folium.GeoJson(outline, style_function=style_from_properties).add_to(fmap)
-    folium.GeoJson(highlight, style_function=style_from_properties).add_to(fmap)
+    folium.GeoJson(outline, style_function=style_from_properties, control=False).add_to(
+        fmap
+    )
+    folium.GeoJson(
+        highlight, style_function=style_from_properties, control=False
+    ).add_to(fmap)
     midpoint = focus_lines.geometry.iloc[len(focus_lines) // 2].interpolate(
         0.5, normalized=True
     )
@@ -188,12 +223,16 @@ def risk_map(
     input columns, sorted by km with a default index. With focus (first and last segment
     position and a label), the map zooms to that stretch and highlights it.
     """
-    fmap = folium.Map(tiles=None)
+    # quarter zoom steps, so the whole line fills narrow maps too
+    fmap = folium.Map(tiles=None, zoom_snap=config.MAP_ZOOM_STEP)
     # only the first basemap is shown at start, the others wait in the layer box
     for index, (name, tiles) in enumerate(config.BASEMAPS.items()):
         folium.TileLayer(tiles, name=name, show=index == 0).add_to(fmap)
     min_lon, min_lat, max_lon, max_lat = segments.total_bounds
-    fmap.fit_bounds([[min_lat, min_lon], [max_lat, max_lon]])
+    fmap.fit_bounds(
+        [[min_lat, min_lon], [max_lat, max_lon]],
+        padding=(config.MAP_PADDING_PX, config.MAP_PADDING_PX),
+    )
     tooltip = {
         "place": "Place",
         "priority": "Priority",
@@ -203,10 +242,27 @@ def risk_map(
         "segment_id": "Ref",
     }
 
+    # the track itself, outside the layer box, so the line stays visible with every layer off
+    track_line = segments[["place", "segment_id", "geometry"]].copy()
+    track_line["colour"] = config.TRACK_COLOUR
+    track_line["weight"] = config.TRACK_LINE_WEIGHT
+    track_line["dash"] = None
+    folium.GeoJson(
+        track_line,
+        style_function=style_from_properties,
+        tooltip=folium.GeoJsonTooltip(
+            fields=["place", "segment_id"], aliases=["Place", "Ref"]
+        ),
+        control=False,
+    ).add_to(fmap)
+
     by_priority = segments.copy()
     by_priority["colour"] = by_priority["priority"].map(config.PRIORITY_COLOURS)
     by_priority["weight"] = by_priority["priority"].map(config.PRIORITY_LINE_WEIGHTS)
     by_priority["dash"] = None
+    # Normal stretches stay transparent (still hoverable), the track line shows through
+    by_priority["opacity"] = config.LINE_OPACITY
+    by_priority.loc[by_priority["priority"] == "Normal", "opacity"] = 0.0
     add_line_layer(fmap, by_priority, LAYER_PRIORITY, tooltip, True, with_casing=True)
 
     wire = coloured(segments[segments["tree_can_reach_wire"]], config.REACH_WIRE_COLOUR)
@@ -249,6 +305,6 @@ def risk_map(
     if focus is not None:
         first, last, label = focus
         add_focus(fmap, segments.iloc[first : last + 1], label)
-    folium.LayerControl(collapsed=False).add_to(fmap)
+    folium.LayerControl(collapsed=True).add_to(fmap)
     add_legend(fmap)
     return fmap

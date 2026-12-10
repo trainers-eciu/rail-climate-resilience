@@ -22,3 +22,7 @@ yellowColor = "#F0E442"
 # dark text on yellow, so the demo banner and Watch labels stay readable
 yellowTextColor = "#5C4D00"
 grayColor = "#5F6366"
+
+[client]
+# hide the developer menu and the Deploy button for viewers
+toolbarMode = "minimal"

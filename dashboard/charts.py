@@ -53,6 +53,23 @@ def temperature_chart(forecast: pd.DataFrame, title_prefix: str = "") -> go.Figu
         name="Air",
         line_color=colours["air"],
     )
+    # uncertainty band of the rail model: upper edge first, the lower edge fills up to it
+    fig.add_scatter(
+        x=forecast["time"],
+        y=forecast["rail_temp_c"] + config.RAIL_UNCERTAINTY_C,
+        line_width=0,
+        showlegend=False,
+        hoverinfo="skip",
+    )
+    fig.add_scatter(
+        x=forecast["time"],
+        y=forecast["rail_temp_c"] - config.RAIL_UNCERTAINTY_C,
+        name=f"Rail ±{config.RAIL_UNCERTAINTY_C:.0f}°C (model range)",
+        line_width=0,
+        fill="tonexty",
+        fillcolor=colours["rail_band"],
+        hoverinfo="skip",
+    )
     fig.add_scatter(
         x=forecast["time"],
         y=forecast["rail_temp_c"],

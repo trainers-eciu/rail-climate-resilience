@@ -9,6 +9,11 @@ DATA_DIR = DASHBOARD_DIR / "data"
 DEMO_MARKER_FILE = "DEMO_DATA"
 # a file with this name in DATA_DIR marks the weather files as simulated, not a forecast
 SIMULATED_WEATHER_MARKER_FILE = "SIMULATED_WEATHER"
+# a file with this name marks the weather files as a replay of a past forecast, its text
+# names the event and is shown in the banner
+REPLAY_MARKER_FILE = "REPLAY"
+# a file with this name marks only the diagnostic run log as made up
+DEMO_RUN_LOG_MARKER_FILE = "DEMO_RUN_LOG"
 
 SEGMENT_ID_FORMAT = "VK-{:03d}"
 TIMEZONE = "Europe/Vilnius"
@@ -27,6 +32,8 @@ RAIN_HAZARDOUS_MM_12H = 15.0
 RAIN_SEVERE_MM_12H = 50.0
 # team assumption, not an official criterion
 RAIL_SPEED_LIMIT_C = 50.0
+# rail model uncertainty in full sun, from the weather calibration note
+RAIL_UNCERTAINTY_C = 3.0
 
 # diagnostic train interval, about two weeks (stated assumption)
 DIAGNOSTIC_INTERVAL_DAYS = 14
@@ -87,14 +94,30 @@ HOTSPOT_COLOUR = BRAND_VIOLET
 FORECAST_POINT_COLOUR = DATA_BLUE
 ASSET_COLOUR = BRAND_BLACK
 LAYER_LINE_WEIGHT = 5
+# the track line under all layers, always shown, same look as a Normal stretch
+TRACK_COLOUR = MUTED_GREY
+TRACK_LINE_WEIGHT = 2
+# line opacity on the map, Normal priority stretches are fully transparent instead
+LINE_OPACITY = 0.9
 LAYER_DASH = "8 6"
 
 # calm basemap first, OpenStreetMap as a switchable alternative
 BASEMAPS = {
-    "Light grey map": "Esri.WorldGrayCanvas",
-    "Colourful map": "OpenStreetMap",
+    "Greyscale": "Esri.WorldGrayCanvas",
+    "Colour": "OpenStreetMap",
 }
 MAP_HEIGHT_PX = 550
+# space around the whole line in the start view, so both ends stay in sight
+MAP_PADDING_PX = 30
+# smallest zoom step, finer than whole levels so the start view fits the line tightly
+MAP_ZOOM_STEP = 0.25
+# legend distance from the map bottom on phones, above the map credits that wrap there
+NARROW_LEGEND_BOTTOM_PX = 50
+# the layer box stays open on maps at least this large, smaller maps (phones) fold it into
+# its button. At 12 px the open box is about 240x200 px, about a tenth of a laptop map
+LAYER_BOX_FONT_PX = 12
+LAYER_BOX_OPEN_MIN_WIDTH_PX = 600
+LAYER_BOX_OPEN_MIN_HEIGHT_PX = 450
 # relative widths of the five top metrics, the last one holds a km range and needs more room
 METRIC_COLUMN_WIDTHS = [1, 1, 1, 1, 1.8]
 # tab labels, larger and bolder than body text so the tabs stand out as navigation
@@ -102,6 +125,13 @@ TAB_FONT_SIZE_REM = 1.2
 TAB_FONT_WEIGHT = 600
 TAB_GAP_REM = 1.5
 TAB_UNDERLINE_COLOUR = BRAND_GREY
+# screens up to this width count as phones (Streamlit stacks its columns below it too)
+NARROW_MAX_WIDTH_PX = 640
+# smaller title, tabs and metrics on phones, so the first screen shows more than headers
+NARROW_TITLE_SIZE_REM = 1.8
+NARROW_TAB_FONT_SIZE_REM = 1.0
+NARROW_TAB_GAP_REM = 0.8
+NARROW_METRIC_VALUE_SIZE_REM = 1.5
 # zoom level when a problem stretch is shown on the map
 FOCUS_ZOOM = 14
 FOCUS_COLOUR = BRAND_RED
@@ -109,16 +139,43 @@ FOCUS_OUTLINE_COLOUR = BRAND_BLACK
 CHART_COLOURS = {
     "air": MUTED_GREY,
     "rail": BRAND_RED,
+    # brand red at low opacity, for the rail model range
+    "rail_band": "rgba(248, 66, 58, 0.15)",
     "gust": BRAND_VIOLET,
     "threshold": BRAND_BLACK,
     "assumption": BRAND_DARK_CHERRY,
 }
 
-# demo data: fixed seed and forecast time, so every run writes the same files
-DEMO_SEED = 42
+# most cards shown in the Actions tab, the full list is in the table below them
+MAX_ACTION_CARDS = 12
+# stretches longer than this get no midpoint coordinate or OpenStreetMap link on their card
+MAX_STRETCH_KM_FOR_POINT = 20
+
+# scenarios the app can switch between: label -> folder in DATA_DIR, the first is the default
+SCENARIOS = {
+    "Local storm (simulated)": "local_storm",
+    "Storm July 2024": "storm_2024",
+    "Heatwave June 2026": "heatwave_2026",
+}
+
+# demo data: real tree-fall output for every scenario
+DEMO_TREE_SOURCE_DIR = DASHBOARD_DIR.parent / "tree_risk" / "output"
+# real weather replays: folder -> (snapshot folder, banner text)
+WEATHER_SNAPSHOTS_DIR = DASHBOARD_DIR.parent / "weather" / "snapshots"
+DEMO_REPLAYS = {
+    "storm_2024": (
+        "replay_storm_2024",
+        "Replay of the 28-29 July 2024 storm, as forecast on 27 July 2024 at 06:00",
+    ),
+    "heatwave_2026": (
+        "replay_heatwave_2026",
+        (
+            "Replay of the 27 June to 1 July 2026 heatwave, as forecast on 26 June 2026 at "
+            "06:00. Later forecasts kept the rail just under 50°C (highest 47.8°C), so the "
+            "rail alerts shown here turned out to be a false alarm"
+        ),
+    ),
+}
+# simulated local storm: forecast run and length
 DEMO_FORECAST_RUN = "2026-07-20T06:00:00+03:00"
 DEMO_FORECAST_HOURS = 72
-# spacing of the demo forecast points along the line
-DEMO_POINT_SPACING_KM = 20
-# stand-in geometry and places, copied once from the tree-fall layer output
-DEMO_SOURCE_DIR = DASHBOARD_DIR.parent / "tree_risk" / "output"

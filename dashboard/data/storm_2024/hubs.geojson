@@ -1,0 +1,15 @@
+{
+"type": "FeatureCollection",
+"name": "hubs",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{ "type": "Feature", "properties": { "station": "Vilnius", "km": 0.0, "dist_to_route_m": 20.593 }, "geometry": { "type": "Point", "coordinates": [ 25.28476, 54.66988 ] } },
+{ "type": "Feature", "properties": { "station": "Kaišiadorys", "km": 66.841, "dist_to_route_m": 9.614 }, "geometry": { "type": "Point", "coordinates": [ 24.46072, 54.86321 ] } },
+{ "type": "Feature", "properties": { "station": "Radviliškis", "km": 192.636, "dist_to_route_m": 0.072 }, "geometry": { "type": "Point", "coordinates": [ 23.53648, 55.80558 ] } },
+{ "type": "Feature", "properties": { "station": "Šiauliai", "km": 212.414, "dist_to_route_m": 2.338 }, "geometry": { "type": "Point", "coordinates": [ 23.31391, 55.92307 ] } },
+{ "type": "Feature", "properties": { "station": "Telšiai", "km": 282.784, "dist_to_route_m": 3.269 }, "geometry": { "type": "Point", "coordinates": [ 22.25155, 55.99284 ] } },
+{ "type": "Feature", "properties": { "station": "Plungė", "km": 310.96, "dist_to_route_m": 5.94 }, "geometry": { "type": "Point", "coordinates": [ 21.85211, 55.9193 ] } },
+{ "type": "Feature", "properties": { "station": "Kretinga", "km": 353.951, "dist_to_route_m": 15.399 }, "geometry": { "type": "Point", "coordinates": [ 21.22945, 55.88688 ] } },
+{ "type": "Feature", "properties": { "station": "Klaipėda", "km": 376.539, "dist_to_route_m": 15.782 }, "geometry": { "type": "Point", "coordinates": [ 21.13579, 55.72111 ] } }
+]
+}

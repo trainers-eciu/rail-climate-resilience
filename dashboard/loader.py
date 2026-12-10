@@ -104,6 +104,8 @@ class DashboardData:
     stations: pd.DataFrame | None
     is_demo: bool
     is_simulated_weather: bool
+    is_demo_run_log: bool
+    replay_text: str | None
     notes: list[str] = field(default_factory=list)
 
 
@@ -122,9 +124,11 @@ def load_data(data_dir: Path) -> DashboardData:
     Load all input files from data_dir.
 
     Raises ValueError when a file lacks a contract column, or when an alert names a
-    segment that is not in segments.geojson (it would otherwise get a wrong priority). Until the tree-fall layer
-    delivers reach to the wires, reach to the track stands in for it and a note says so.
+    segment that is not in segments.geojson (it would otherwise get a wrong priority).
+    Without reach to the wires, reach to the track stands in for it and a note says so.
     The station positions (hubs.geojson) are optional and only used for place names.
+    Marker files label the data: made up, simulated weather, a made-up run log, or a
+    weather replay whose marker text names the event.
     """
     notes = []
 
@@ -179,6 +183,11 @@ def load_data(data_dir: Path) -> DashboardData:
             "Station positions (hubs.geojson) are missing, places use the nearest station."
         )
 
+    replay_text = None
+    replay_file = data_dir / config.REPLAY_MARKER_FILE
+    if replay_file.exists():
+        replay_text = replay_file.read_text().strip()
+
     return DashboardData(
         segments=segments,
         hotspots=hotspots,
@@ -191,5 +200,7 @@ def load_data(data_dir: Path) -> DashboardData:
         stations=stations,
         is_demo=(data_dir / config.DEMO_MARKER_FILE).exists(),
         is_simulated_weather=(data_dir / config.SIMULATED_WEATHER_MARKER_FILE).exists(),
+        is_demo_run_log=(data_dir / config.DEMO_RUN_LOG_MARKER_FILE).exists(),
+        replay_text=replay_text,
         notes=notes,
     )
