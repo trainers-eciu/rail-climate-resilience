@@ -108,7 +108,7 @@ def temperature_chart(forecast: pd.DataFrame, title_prefix: str = "") -> go.Figu
     add_threshold(
         fig,
         config.RAIL_SPEED_LIMIT_C,
-        "Rail 50°C (team assumption)",
+        f"Rail {config.RAIL_SPEED_LIMIT_C:.0f}°C (team assumption)",
         colours["assumption"],
         "dot",
     )

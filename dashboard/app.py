@@ -576,7 +576,7 @@ def about_tab() -> None:
     st.subheader("Assumptions and limits")
     st.markdown(
         "- Weather thresholds are LHMT official criteria.\n"
-        "- The 50°C rail rule is a team assumption.\n"
+        f"- The {config.RAIL_SPEED_LIMIT_C:.0f}°C rail rule is a team assumption.\n"
         "- The diagnostic train interval of about two weeks is a stated assumption.\n"
         "- Tree results are a screening and need field checks. Outside the 10 m buffer "
         "does not mean safe.\n"
