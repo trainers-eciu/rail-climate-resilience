@@ -148,7 +148,7 @@ and the "now" line in the forecast charts. The header shows both times: "Forecas
 | --- | --- | --- | --- |
 | Local storm | 20 Jul 2026, 06:00 | 21 Jul, 16:00 | 22 Jul, 18:00 |
 | Storm 2024 | 27 Jul 2024, 06:00 | 29 Jul, 16:00 | 30 Jul, 18:00 |
-| Heatwave 2026 | 26 Jun 2026, 06:00 | 28 Jun, 15:00 | 1 Jul, 18:00 |
+| Heatwave 2026 | 26 Jun 2026, 06:00 | 29 Jun, 14:00 | 1 Jul, 18:00 |
 
 ## Simulated sensors
 
@@ -179,6 +179,14 @@ and a not confirmed station.
 | Culvert water level, hazardous | 60 % of culvert height | team assumption |
 | Culvert water level, severe | 80 % of culvert height | team assumption |
 | Water level model | +6 % per mm of rain, 15 % drains per hour, at most 100 % | team assumption |
+
+What the water level model means: steady rain of R mm per hour levels off at 40 × R %, so
+rain of 1.5 mm per hour or less never reaches 60 %. Reaching 60 % takes about 15 mm in
+3-5 hours, and 80 % about 20 mm in 2-7 hours. The official heavy rain criterion (15 mm
+in 12 hours), spread evenly, stays at about 50 %, so a culvert alert needs heavier,
+faster rain than a rain alert. In the scenarios: the local storm's 22 mm in 8 hours near
+Kretinga reaches 81 % (severe). In the 2024 storm, the two inland culverts reach 93-100 %
+(severe) and the coastal one 48 % (no alert). The heatwave stays under 20 %.
 
 Sensor alerts have the same shape as `alerts.csv`: one per sensor, day and hazard, the
 daily maximum as value, lead time 0 and `verified` false. They are merged with the
