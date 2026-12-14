@@ -11,7 +11,9 @@ MARKER_FILES = (
     config.SIMULATED_WEATHER_MARKER_FILE,
     config.REPLAY_MARKER_FILE,
     config.DEMO_RUN_LOG_MARKER_FILE,
+    config.SIMULATED_SENSORS_MARKER_FILE,
 )
+SENSOR_FILES = ("sensors.geojson", "sensor_readings.csv")
 STORM_DIR = config.DATA_DIR / "storm_2024"
 LOCAL_STORM_DIR = config.DATA_DIR / "local_storm"
 
@@ -72,6 +74,34 @@ def test_without_markers_data_has_no_labels(tmp_path):
     assert not data.is_simulated_weather
     assert not data.is_demo_run_log
     assert data.replay_text is None
+    assert not data.is_simulated_sensors
+
+
+@pytest.mark.parametrize("folder", list(config.SCENARIOS.values()))
+def test_every_scenario_has_simulated_sensors(folder):
+    data = load_data(config.DATA_DIR / folder)
+    assert data.is_simulated_sensors
+    assert data.sensors is not None
+    assert data.sensors["simulated"].all()
+    assert set(data.sensors["sensor_type"]) == {"wind", "rail", "water"}
+
+
+def test_without_sensor_files_the_data_loads_as_before(tmp_path):
+    for source in STORM_DIR.iterdir():
+        if source.name not in SENSOR_FILES:
+            (tmp_path / source.name).write_bytes(source.read_bytes())
+    data = load_data(tmp_path)
+    assert data.sensors is None
+    assert data.sensor_readings is None
+    assert priorities(data).equals(priorities(load_data(STORM_DIR)))
+
+
+def test_only_one_sensor_file_is_rejected(tmp_path):
+    for source in STORM_DIR.iterdir():
+        if source.name != "sensor_readings.csv":
+            (tmp_path / source.name).write_bytes(source.read_bytes())
+    with pytest.raises(ValueError, match="both"):
+        load_data(tmp_path)
 
 
 def test_alert_on_unknown_segment_is_rejected(tmp_path):

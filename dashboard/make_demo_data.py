@@ -4,7 +4,8 @@ Fill one folder per scenario in dashboard/data with the demo inputs.
 Every scenario gets the real tree-fall output, copied unchanged. The weather is either a
 real replay of a past forecast (a storm and a heatwave) or a simulated local storm, made
 so that only part of the line is hit. The diagnostic run logs are made up, because no open
-source has one. Marker files tell the app what each folder holds.
+source has one. Every scenario also gets simulated sensors, made from its own forecast.
+Marker files tell the app what each folder holds.
 """
 
 import shutil
@@ -15,6 +16,8 @@ import numpy as np
 import pandas as pd
 
 import config
+import sensors
+from places import range_label, stations_from_table
 
 TREE_FILES = [
     "segments.geojson",
@@ -251,6 +254,127 @@ def make_simulated_weather(
     return pd.concat(forecasts), pd.DataFrame(alert_rows)
 
 
+def observed_rail_peak_c(folder_name: str) -> float | None:
+    """Highest rail estimate from the weather that really happened, None for simulated weather"""
+    if folder_name not in config.DEMO_REPLAYS:
+        return None
+    snapshot = config.DEMO_REPLAYS[folder_name][0]
+    table = pd.read_csv(
+        config.WEATHER_SNAPSHOTS_DIR / snapshot / config.OBSERVED_RAIL_FILE
+    )
+    central = table[table["case"] == config.OBSERVED_RAIL_CASE]
+    return float(central["highest_rail_c"].iloc[0])
+
+
+def sensor_positions(
+    segments: gpd.GeoDataFrame, hotspots: pd.DataFrame, hubs: gpd.GeoDataFrame
+) -> gpd.GeoDataFrame:
+    """
+    The simulated sensors at their segment midpoints, named by place.
+
+    Wind stations take the place name of their tree hotspot, the others are named by the
+    stations around them. Culverts are hand-picked, so they are marked illustrative.
+    """
+    stations = stations_from_table(pd.DataFrame(hubs.drop(columns="geometry")))
+    by_segment = {row["segment_id"]: row for row in segments.to_dict("records")}
+    hotspot_places = dict(zip(hotspots["segment_id"], hotspots["location"]))
+    rows = []
+    points = []
+    for sensor_id, sensor_type, segment_id, fmea_row, phase, _ in config.DEMO_SENSORS:
+        segment = by_segment[segment_id]
+        location = hotspot_places.get(segment_id)
+        if location is None:
+            location = range_label(stations, segment["km_start"], segment["km_end"])
+        rows.append(
+            {
+                "sensor_id": sensor_id,
+                "sensor_type": sensor_type,
+                "segment_id": segment_id,
+                "location": location,
+                "unit": config.SENSOR_UNITS[sensor_type],
+                "fmea_row": fmea_row,
+                "phase": phase,
+                "illustrative": sensor_type == "water",
+                "simulated": True,
+            }
+        )
+        points.append(segment["geometry"].interpolate(0.5, normalized=True))
+    return gpd.GeoDataFrame(rows, geometry=points, crs=segments.crs)
+
+
+def sensor_readings(
+    positions: pd.DataFrame,
+    forecast: pd.DataFrame,
+    weather_points: pd.DataFrame,
+    rail_scale: float,
+) -> pd.DataFrame:
+    """Hourly readings of every sensor over the whole forecast, from its forecast point"""
+    rng = np.random.default_rng(config.SENSOR_SEED)
+    factors = {sensor[0]: sensor[5] for sensor in config.DEMO_SENSORS}
+    readings = []
+    for sensor in positions.to_dict("records"):
+        point_id = sensors.point_of_segment(weather_points, sensor["segment_id"])[
+            "point_id"
+        ]
+        point = forecast[forecast["point_id"] == point_id].sort_values("time")
+        sensor_type = sensor["sensor_type"]
+        noise = config.SENSOR_NOISE[sensor_type]
+        if sensor_type == "wind":
+            values = sensors.wind_readings(
+                point["gust_ms"].to_numpy(), factors[sensor["sensor_id"]], noise, rng
+            )
+        elif sensor_type == "rail":
+            values = sensors.rail_readings(
+                point["rail_temp_c"].to_numpy(), rail_scale, noise, rng
+            )
+        else:
+            values = sensors.water_levels(
+                point["precip_mm"].to_numpy(),
+                config.WATER_GAIN_PCT_PER_MM,
+                config.WATER_DRAIN_SHARE_PER_H,
+                config.WATER_MAX_PCT,
+            )
+        readings.append(
+            pd.DataFrame(
+                {
+                    "sensor_id": sensor["sensor_id"],
+                    "time": point["time"].to_numpy(),
+                    "value": np.round(values, 1),
+                    "unit": sensor["unit"],
+                    "simulated": True,
+                }
+            )
+        )
+    return pd.concat(readings, ignore_index=True)
+
+
+def write_sensors(out: Path, segments: gpd.GeoDataFrame) -> None:
+    """Simulated sensor positions, readings and marker for one scenario folder"""
+    positions = sensor_positions(
+        segments,
+        pd.read_csv(out / "hotspots.csv"),
+        gpd.read_file(out / "hubs.geojson"),
+    )
+    forecast = pd.read_csv(out / "forecast.csv")
+    forecast["time"] = pd.to_datetime(forecast["time"], utc=True).dt.tz_convert(
+        config.TIMEZONE
+    )
+    weather_points = pd.read_csv(out / "weather_points.csv")
+    rail_scale = 1.0
+    observed_peak_c = observed_rail_peak_c(out.name)
+    if observed_peak_c is not None:
+        rail_scale = sensors.observed_rail_scale(
+            forecast["rail_temp_c"], observed_peak_c
+        )
+    readings = sensor_readings(positions, forecast, weather_points, rail_scale)
+    positions.to_file(out / "sensors.geojson", driver="GeoJSON")
+    readings.to_csv(out / "sensor_readings.csv", index=False)
+    (out / config.SIMULATED_SENSORS_MARKER_FILE).write_text(
+        "The sensor files in this folder are simulated sensor data, made from the "
+        "forecast. Delete this file when using real sensor readings.\n"
+    )
+
+
 def fresh_folder(folder: Path) -> None:
     """Empty scenario folder, so no marker of an older run is left behind"""
     if folder.exists():
@@ -293,6 +417,8 @@ def main() -> None:
         "The weather files in this folder are simulated. Delete this file when using a "
         "real forecast.\n"
     )
+    for folder_name in config.SCENARIOS.values():
+        write_sensors(config.DATA_DIR / folder_name, segments)
     print(f"Demo data written to {config.DATA_DIR}")
 
 
