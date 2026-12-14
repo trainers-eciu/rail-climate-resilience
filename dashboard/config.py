@@ -179,3 +179,81 @@ DEMO_REPLAYS = {
 # simulated local storm: forecast run and length
 DEMO_FORECAST_RUN = "2026-07-20T06:00:00+03:00"
 DEMO_FORECAST_HOURS = 72
+
+# a file with this name marks the sensor files as simulated sensor data
+SIMULATED_SENSORS_MARKER_FILE = "SIMULATED_SENSORS"
+
+# three fixed moments per scenario: before the event (the forecast run), at its peak and
+# after it. Every snapshot uses the same forecast, only "now" moves
+SNAPSHOT_LABELS = ["Before", "During", "After"]
+SNAPSHOTS = {
+    "local_storm": {
+        "Before": "2026-07-20T06:00:00+03:00",
+        "During": "2026-07-21T16:00:00+03:00",
+        "After": "2026-07-22T18:00:00+03:00",
+    },
+    "storm_2024": {
+        "Before": "2024-07-27T06:00:00+03:00",
+        "During": "2024-07-29T16:00:00+03:00",
+        "After": "2024-07-30T18:00:00+03:00",
+    },
+    "heatwave_2026": {
+        "Before": "2026-06-26T06:00:00+03:00",
+        "During": "2026-06-29T14:00:00+03:00",
+        "After": "2026-07-01T18:00:00+03:00",
+    },
+}
+
+# sensor confirmation: a forecast alert counts as confirmed when the sensor reaches the
+# alert strength that day. Wind uses the hazardous level, because a wind alert on a
+# wire-reach stretch is Act now at any level
+SENSOR_CONFIRM_THRESHOLDS = {
+    "wind": GUST_HAZARDOUS_MS,
+    "rail": RAIL_SPEED_LIMIT_C,
+}
+CONFIRMED = "confirmed by sensor"
+NOT_CONFIRMED = "not confirmed by sensor"
+NOT_YET_MEASURED = "not yet measured"
+# culvert water level as a share of the culvert height (team assumption)
+WATER_HAZARDOUS_PCT = 60.0
+WATER_SEVERE_PCT = 80.0
+# water level bucket (team assumption): each mm of rain raises the level, and a fixed
+# share of the water drains away every hour
+WATER_GAIN_PCT_PER_MM = 6.0
+WATER_DRAIN_SHARE_PER_H = 0.15
+WATER_MAX_PCT = 100.0
+# sensors read once per hour
+SENSOR_READING_INTERVAL_H = 1
+SENSOR_UNITS = {"wind": "m/s", "rail": "°C", "water": "%"}
+SENSOR_TYPE_LABELS = {
+    "wind": "Weather station (gusts)",
+    "rail": "Rail temperature sensor",
+    "water": "Culvert water level sensor",
+}
+# hours of readings in the small chart of a sensor popup
+SENSOR_SPARKLINE_H = 24
+SENSOR_ICONS = {"wind": "💨", "rail": "🌡️", "water": "💧"}
+SENSOR_COLOUR = DATA_BLUE
+
+# simulated sensors: (sensor_id, type, segment_id, FMEA row, roadmap phase, wind factor).
+# Wind stations stand at the two top tree hotspots. The station near Livintai reads 20 %
+# under the forecast, so it shows a forecast alert that is not confirmed. Rail sensors
+# stand on open stretches (no forest nearby, no tree reach), one on the stretch of the
+# heatwave rail alert. Culverts are hand-picked illustrative locations in the rain areas
+DEMO_SENSORS = [
+    ("WS-1", "wind", "VK-078", "F-01", "2030-2040", 0.8),
+    ("WS-2", "wind", "VK-372", "F-01", "2030-2040", 1.05),
+    ("RT-1", "rail", "VK-034", "F-04", "2030-2040", 1.0),
+    ("RT-2", "rail", "VK-089", "F-04", "2030-2040", 1.0),
+    ("RT-3", "rail", "VK-311", "F-04", "2030-2040", 1.0),
+    ("WL-1", "water", "VK-170", "F-07", "pilot", 1.0),
+    ("WL-2", "water", "VK-195", "F-07", "pilot", 1.0),
+    ("WL-3", "water", "VK-350", "F-07", "pilot", 1.0),
+]
+SENSOR_SEED = 7
+# sensor noise (standard deviation), well inside the ±3°C rail model range
+SENSOR_NOISE = {"wind": 0.5, "rail": 0.5, "water": 0.0}
+# in the real replays the rail sensors follow the observed outcome: the forecast rail
+# curve is scaled to the highest rail estimate from the weather that really happened
+OBSERVED_RAIL_FILE = "rail_sensitivity.csv"
+OBSERVED_RAIL_CASE = "central"

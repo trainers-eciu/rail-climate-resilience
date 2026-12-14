@@ -35,6 +35,32 @@ def add_threshold(
     )
 
 
+def chart_hours(forecast_run: pd.Timestamp, as_of: pd.Timestamp, min_hours: int) -> int:
+    """
+    Hours shown from the forecast run: at least min_hours, and up to as_of when it is
+    later, so a snapshot after the event still shows the whole event
+    """
+    hours_to_now = int((as_of - forecast_run.floor("h")) / pd.Timedelta(hours=1)) + 1
+    return max(min_hours, hours_to_now)
+
+
+def add_now_line(fig: go.Figure, now: pd.Timestamp) -> go.Figure:
+    """Dotted vertical line at the snapshot time, labelled "Now" """
+    fig.add_shape(
+        type="line",
+        x0=now,
+        x1=now,
+        y0=0,
+        y1=1,
+        yref="paper",
+        line={"color": config.MUTED_GREY, "dash": "dot", "width": 1},
+    )
+    fig.add_annotation(
+        x=now, y=1, yref="paper", text="Now", showarrow=False, yanchor="bottom"
+    )
+    return fig
+
+
 def forecast_window(
     forecast: pd.DataFrame, forecast_run: pd.Timestamp, hours: int
 ) -> pd.DataFrame:
@@ -82,7 +108,7 @@ def temperature_chart(forecast: pd.DataFrame, title_prefix: str = "") -> go.Figu
     add_threshold(
         fig,
         config.RAIL_SPEED_LIMIT_C,
-        "Rail 50°C (team assumption)",
+        f"Rail {config.RAIL_SPEED_LIMIT_C:.0f}°C (team assumption)",
         colours["assumption"],
         "dot",
     )

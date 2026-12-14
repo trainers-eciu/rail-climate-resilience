@@ -7,6 +7,7 @@ import geopandas as gpd
 import pandas as pd
 
 import config
+from sensors import READING_COLUMNS, SENSOR_COLUMNS
 
 SEGMENT_COLUMNS = [
     "segment_id",
@@ -106,6 +107,9 @@ class DashboardData:
     is_simulated_weather: bool
     is_demo_run_log: bool
     replay_text: str | None
+    sensors: pd.DataFrame | None = None
+    sensor_readings: pd.DataFrame | None = None
+    is_simulated_sensors: bool = False
     notes: list[str] = field(default_factory=list)
 
 
@@ -119,6 +123,48 @@ def to_local_time(values: pd.Series) -> pd.Series:
     return pd.to_datetime(values, utc=True).dt.tz_convert(config.TIMEZONE)
 
 
+def load_sensors(
+    data_dir: Path, segment_ids: pd.Series
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+    """
+    Sensor positions and readings, or (None, None) when the folder has no sensor files.
+
+    Raises ValueError when only one of the two files exists, when a column is missing,
+    or when a sensor stands on an unknown segment or a reading names an unknown sensor.
+    Positions get lat and lon columns, reading times are converted to local time.
+    """
+    sensors_file = data_dir / "sensors.geojson"
+    readings_file = data_dir / "sensor_readings.csv"
+    if not sensors_file.exists() and not readings_file.exists():
+        return None, None
+    if not sensors_file.exists() or not readings_file.exists():
+        raise ValueError(
+            "sensors.geojson and sensor_readings.csv must both be present, or neither"
+        )
+    positions = gpd.read_file(sensors_file)
+    check_columns(positions, "sensors.geojson", SENSOR_COLUMNS)
+    unknown_segments = sorted(set(positions["segment_id"]) - set(segment_ids))
+    if unknown_segments:
+        raise ValueError(
+            "sensors.geojson has segment IDs that are not in segments.geojson: "
+            + ", ".join(unknown_segments)
+        )
+    sensors = pd.DataFrame(positions.drop(columns="geometry"))
+    sensors["lat"] = positions.geometry.y
+    sensors["lon"] = positions.geometry.x
+
+    readings = pd.read_csv(readings_file)
+    check_columns(readings, "sensor_readings.csv", READING_COLUMNS)
+    unknown_sensors = sorted(set(readings["sensor_id"]) - set(sensors["sensor_id"]))
+    if unknown_sensors:
+        raise ValueError(
+            "sensor_readings.csv has sensors that are not in sensors.geojson: "
+            + ", ".join(unknown_sensors)
+        )
+    readings["time"] = to_local_time(readings["time"])
+    return sensors, readings
+
+
 def load_data(data_dir: Path) -> DashboardData:
     """
     Load all input files from data_dir.
@@ -128,7 +174,8 @@ def load_data(data_dir: Path) -> DashboardData:
     Without reach to the wires, reach to the track stands in for it and a note says so.
     The station positions (hubs.geojson) are optional and only used for place names.
     Marker files label the data: made up, simulated weather, a made-up run log, or a
-    weather replay whose marker text names the event.
+    weather replay whose marker text names the event, or simulated sensor data. The
+    sensor files are optional, see load_sensors.
     """
     notes = []
 
@@ -188,6 +235,8 @@ def load_data(data_dir: Path) -> DashboardData:
     if replay_file.exists():
         replay_text = replay_file.read_text().strip()
 
+    sensors, sensor_readings = load_sensors(data_dir, segments["segment_id"])
+
     return DashboardData(
         segments=segments,
         hotspots=hotspots,
@@ -202,5 +251,8 @@ def load_data(data_dir: Path) -> DashboardData:
         is_simulated_weather=(data_dir / config.SIMULATED_WEATHER_MARKER_FILE).exists(),
         is_demo_run_log=(data_dir / config.DEMO_RUN_LOG_MARKER_FILE).exists(),
         replay_text=replay_text,
+        sensors=sensors,
+        sensor_readings=sensor_readings,
+        is_simulated_sensors=(data_dir / config.SIMULATED_SENSORS_MARKER_FILE).exists(),
         notes=notes,
     )
