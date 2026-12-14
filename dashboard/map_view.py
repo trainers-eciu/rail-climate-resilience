@@ -1,4 +1,7 @@
-"""Folium map of the line: priority, tree risk layers, hotspots, forecast points and assets"""
+"""
+Folium map of the line: priority, tree risk layers, hotspots, forecast points, assets and
+sensors
+"""
 
 import folium
 import geopandas as gpd
@@ -7,6 +10,7 @@ from branca.element import MacroElement, Template
 
 import config
 from places import Stations, point_label
+from sensors import latest_readings, readings_until, sensor_threshold
 
 LAYER_PRIORITY = "Priority (weather alert and tree risk)"
 LAYER_REACH_WIRE = "Trees tall enough to hit the wires"
@@ -15,6 +19,11 @@ LAYER_ZONES = "Forest within 10 m of the track"
 LAYER_HOTSPOTS = "Top tree hotspots"
 LAYER_POINTS = "Forecast points"
 LAYER_ASSETS = "Level crossings and substations"
+LAYER_SENSORS = "Sensors (simulated)"
+SPARKLINE_WIDTH_PX = 180
+SPARKLINE_HEIGHT_PX = 40
+SENSOR_ICON_SIZE_PX = 26
+SENSOR_POPUP_WIDTH_PX = 240
 
 LAYER_EXPLANATIONS = {
     LAYER_PRIORITY: "The line coloured by what to do now, from the weather alerts and the "
@@ -30,6 +39,10 @@ LAYER_EXPLANATIONS = {
     LAYER_POINTS: "Places where the weather forecast is taken. Each covers the nearby line.",
     LAYER_ASSETS: "Road level crossings and traction substations near the line "
     "(substations are incomplete in open data).",
+    LAYER_SENSORS: "Simulated sensor data, no real hardware: weather stations at two tree "
+    "hotspots, rail temperature sensors on open stretches and culvert water level "
+    "sensors at illustrative locations. Click a sensor for its latest reading and the "
+    "last 24 hours.",
 }
 
 LEGEND_TEMPLATE = """
@@ -98,6 +111,8 @@ def add_legend(fmap: folium.Map) -> None:
     rows.append(legend_dot(config.HOTSPOT_COLOUR, "Tree hotspot"))
     rows.append(legend_dot(config.FORECAST_POINT_COLOUR, "Forecast point"))
     rows.append(legend_dot(config.ASSET_COLOUR, "Level crossing or substation"))
+    icons = " ".join(config.SENSOR_ICONS.values())
+    rows.append(f"{icons} Sensor (simulated)<br>")
     rows.append("</div>")
     template = (
         LEGEND_TEMPLATE.replace("ROWS", "".join(rows))
@@ -208,6 +223,102 @@ def add_focus(fmap: folium.Map, focus_lines: gpd.GeoDataFrame, label: str) -> No
     )
 
 
+def sparkline_svg(values: list[float], threshold: float) -> str:
+    """
+    Small inline SVG line chart of readings, with a dashed threshold line.
+
+    The y range covers the readings and the threshold, so the line shows how close the
+    readings came to it. Inline SVG keeps the map light, no chart library is loaded.
+    """
+    width = SPARKLINE_WIDTH_PX
+    height = SPARKLINE_HEIGHT_PX
+    low = min(min(values), threshold)
+    high = max(max(values), threshold)
+    span = high - low or 1.0
+
+    def y_px(value: float) -> float:
+        return round(height - (value - low) / span * height, 1)
+
+    step = width / max(len(values) - 1, 1)
+    points = " ".join(
+        f"{round(index * step, 1)},{y_px(value)}" for index, value in enumerate(values)
+    )
+    threshold_y = y_px(threshold)
+    return (
+        f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+        'style="overflow: visible">'
+        f'<line x1="0" y1="{threshold_y}" x2="{width}" y2="{threshold_y}" '
+        f'stroke="{config.BRAND_DARK_CHERRY}" stroke-dasharray="4 3" stroke-width="1"/>'
+        f'<polyline points="{points}" fill="none" stroke="{config.SENSOR_COLOUR}" '
+        'stroke-width="2"/></svg>'
+    )
+
+
+def sensor_popup(sensor: dict, readings: pd.DataFrame, as_of: pd.Timestamp) -> str:
+    """Popup HTML: place, latest reading, threshold and the last 24 h as a small chart"""
+    sensor_type = sensor["sensor_type"]
+    unit = sensor["unit"]
+    threshold = sensor_threshold(sensor_type)
+    title = config.SENSOR_TYPE_LABELS[sensor_type]
+    lines = [f"<b>{title}</b>", str(sensor["location"])]
+    known = readings_until(readings, as_of)
+    own = known[known["sensor_id"] == sensor["sensor_id"]].sort_values("time")
+    window_start = as_of - pd.Timedelta(hours=config.SENSOR_SPARKLINE_H)
+    recent = own[own["time"] > window_start]
+    if recent.empty:
+        lines.append("No readings yet")
+    else:
+        latest = latest_readings(own, as_of).iloc[0]
+        lines.append(
+            f"Latest: <b>{latest['value']:.1f} {unit}</b> at {latest['time']:%a %d %b, %H:%M}"
+        )
+        lines.append(f"Last {config.SENSOR_SPARKLINE_H} h:")
+        lines.append(sparkline_svg(list(recent["value"]), threshold))
+    threshold_note = "LHMT official criteria"
+    if sensor_type in ("rail", "water"):
+        threshold_note = "team assumption"
+    lines.append(f"Alert level: {threshold:.0f} {unit} ({threshold_note})")
+    lines.append(f"FMEA row {sensor['fmea_row']}, roadmap: {sensor['phase']}")
+    if sensor["illustrative"]:
+        lines.append("<i>Illustrative location</i>")
+    lines.append("<i>Simulated sensor data</i>")
+    body = "<br>".join(lines)
+    return f'<div style="font: 12px Arial, sans-serif; line-height: 1.4">{body}</div>'
+
+
+def add_sensor_layer(
+    fmap: folium.Map,
+    sensors: pd.DataFrame,
+    readings: pd.DataFrame,
+    as_of: pd.Timestamp,
+    name: str,
+) -> None:
+    """One marker per sensor with its type icon and a popup, shown at start"""
+    layer = folium.FeatureGroup(name=name, show=True)
+    size = SENSOR_ICON_SIZE_PX
+    for sensor in sensors.to_dict("records"):
+        icon_html = (
+            f'<div style="width: {size}px; height: {size}px; line-height: {size}px; '
+            f"text-align: center; font-size: {size * 0.6:.0f}px; background: white; "
+            f'border: 2px solid {config.SENSOR_COLOUR}; border-radius: 50%;">'
+            f"{config.SENSOR_ICONS[sensor['sensor_type']]}</div>"
+        )
+        folium.Marker(
+            location=[sensor["lat"], sensor["lon"]],
+            icon=folium.DivIcon(
+                html=icon_html,
+                icon_size=(size, size),
+                icon_anchor=(size // 2, size // 2),
+            ),
+            tooltip=f"{config.SENSOR_TYPE_LABELS[sensor['sensor_type']]} (simulated): "
+            f"{sensor['location']}",
+            popup=folium.Popup(
+                sensor_popup(sensor, readings, as_of), max_width=SENSOR_POPUP_WIDTH_PX
+            ),
+        ).add_to(layer)
+    layer.add_to(fmap)
+
+
 def risk_map(
     segments: gpd.GeoDataFrame,
     hotspots: pd.DataFrame,
@@ -215,9 +326,15 @@ def risk_map(
     assets: gpd.GeoDataFrame,
     stations: Stations,
     focus: tuple[int, int, str] | None,
+    sensors: pd.DataFrame | None = None,
+    readings: pd.DataFrame | None = None,
+    as_of: pd.Timestamp | None = None,
 ) -> folium.Map:
     """
     Map with one layer per risk view, the priority layer shown at start.
+
+    With sensors, their readings and the snapshot time, a sensor layer is added that
+    shows only readings up to that time.
 
     `segments` needs the columns place, priority, alerts and forest_zone next to the
     input columns, sorted by km with a default index. With focus (first and last segment
@@ -301,6 +418,9 @@ def risk_map(
         }
     )
     add_point_layer(fmap, asset_points, LAYER_ASSETS, config.ASSET_COLOUR)
+
+    if sensors is not None and readings is not None and as_of is not None:
+        add_sensor_layer(fmap, sensors, readings, as_of, LAYER_SENSORS)
 
     if focus is not None:
         first, last, label = focus

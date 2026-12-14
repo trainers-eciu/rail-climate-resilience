@@ -8,7 +8,14 @@ import streamlit as st
 from streamlit_folium import st_folium
 
 import config
-from charts import forecast_window, gust_chart, rain_chart, temperature_chart
+from charts import (
+    add_now_line,
+    chart_hours,
+    forecast_window,
+    gust_chart,
+    rain_chart,
+    temperature_chart,
+)
 from inspection import inspection_status, run_log_is_out_of_date
 from loader import DashboardData, load_data
 from map_view import LAYER_EXPLANATIONS, risk_map
@@ -27,9 +34,11 @@ from priority import (
     PRIORITY_RULE,
     add_alert_priority,
     alert_table,
+    combined_confirmation,
     consecutive_runs,
     segment_priority,
 )
+from sensors import alerts_at
 
 DAY_FORMAT = "%a %d %b"
 TIME_FORMAT = "%a %d %b, %H:%M"
@@ -62,12 +71,35 @@ def forecast_time(data: DashboardData) -> pd.Timestamp:
     return data.forecast["time"].min()
 
 
+def snapshot_time(folder: str, snapshot: str, data: DashboardData) -> pd.Timestamp:
+    """ "Now" of the chosen snapshot, the forecast run for scenarios without snapshots"""
+    times = config.SNAPSHOTS.get(folder)
+    if times is None:
+        return forecast_time(data)
+    return pd.Timestamp(times[snapshot]).tz_convert(config.TIMEZONE)
+
+
+@st.cache_data(show_spinner=False)
+def known_alerts(folder: str, snapshot: str) -> pd.DataFrame:
+    """Forecast alerts plus sensor alerts and sensor checks as known at the snapshot"""
+    data = cached_data(folder)
+    return alerts_at(
+        data.alerts,
+        data.sensors,
+        data.sensor_readings,
+        data.weather_points,
+        snapshot_time(folder, snapshot, data),
+    )
+
+
 @st.cache_data(show_spinner="Loading the data...")
-def prepared_tables(folder: str) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
+def prepared_tables(
+    folder: str, snapshot: str
+) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
     """Segments with priority, alerts and place, and the grouped action table"""
     data = cached_data(folder)
     stations = stations_from_table(data.stations)
-    prioritised = add_alert_priority(data.alerts, data.segments)
+    prioritised = add_alert_priority(known_alerts(folder, snapshot), data.segments)
     segments = data.segments.copy().reset_index(drop=True)
     segments["priority"] = segment_priority(segments["segment_id"], prioritised)
     segments["alerts"] = (
@@ -75,35 +107,62 @@ def prepared_tables(folder: str) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
     )
     segments["place"] = segment_places(segments, stations)
     segments["forest_zone"] = segments["worst_zone"].map(ZONE_TEXT)
-    return segments, alert_table(prioritised, segments, stations)
+    actions = alert_table(prioritised, segments, stations)
+    if len(actions):
+        as_of = snapshot_time(folder, snapshot, data)
+        actions["Timing"] = [timing_text(start, as_of) for start in actions["Starts"]]
+    return segments, actions
 
 
 @st.cache_data(show_spinner=False)
-def inspection_table(folder: str) -> pd.DataFrame:
+def inspection_table(folder: str, snapshot: str) -> pd.DataFrame:
     data = cached_data(folder)
-    segments, _ = prepared_tables(folder)
+    segments, _ = prepared_tables(folder, snapshot)
     return inspection_status(
         segments,
         data.diagnostic_runs,
-        data.alerts,
-        forecast_time(data),
+        known_alerts(folder, snapshot),
+        snapshot_time(folder, snapshot, data),
         config.DIAGNOSTIC_INTERVAL_DAYS,
         config.INSPECTION_MARGIN_DAYS,
     )
 
 
+def timing_text(start: pd.Timestamp, as_of: pd.Timestamp) -> str:
+    """Start relative to now, e.g. "in 34 h" or "started 5 h ago" """
+    hours = round((start - as_of) / pd.Timedelta(hours=1))
+    if hours > 0:
+        return f"in {hours} h"
+    if hours == 0:
+        return "starts now"
+    return f"started {-hours} h ago"
+
+
 def alert_summary(prioritised_alerts: pd.DataFrame) -> pd.Series:
-    """Short text per segment, e.g. "Wind gusts: Severe, in 34 h" """
+    """Short text per segment, e.g. "Wind gusts: Severe, from Tue 21 Jul, 15:00 (confirmed by sensor)" """
+    alerts = prioritised_alerts.copy()
+    alerts["start"] = alerts["forecast_run"] + pd.to_timedelta(
+        alerts["lead_time_h"], unit="h"
+    )
     per_hazard = (
-        prioritised_alerts.groupby(["segment_id", "hazard"])
-        .agg(level=("level", "max"), lead_time_h=("lead_time_h", "min"))
+        alerts.groupby(["segment_id", "hazard"])
+        .agg(
+            level=("level", "max"),
+            start=("start", "min"),
+            confirmation=("confirmation", combined_confirmation),
+        )
         .reset_index()
     )
-    per_hazard["text"] = [
-        f"{HAZARD_LABELS[row['hazard']]}: {LEVEL_LABELS[row['level']]}, "
-        f"in {round(row['lead_time_h'])} h"
-        for row in per_hazard.to_dict("records")
-    ]
+    texts = []
+    for row in per_hazard.to_dict("records"):
+        text = (
+            f"{HAZARD_LABELS[row['hazard']]}: {LEVEL_LABELS[row['level']]}, "
+            f"from {row['start'].strftime(TIME_FORMAT)}"
+        )
+        if row["confirmation"]:
+            text += f" ({row['confirmation']})"
+        texts.append(text)
+    per_hazard["text"] = texts
     return per_hazard.groupby("segment_id")["text"].agg(" | ".join)
 
 
@@ -184,8 +243,12 @@ def action_card(action: dict, key_prefix: str) -> None:
             f"{capitalised(action['Place'])}"
         )
         st.write(action["Suggested action"])
+        if action["Sensor check"]:
+            st.markdown(f"Sensor: **{action['Sensor check']}** (simulated sensor data)")
+        if action["Source"] != "Forecast":
+            st.markdown("Raised by a sensor (simulated sensor data)")
         st.caption(
-            f"Starts {action['Starts'].strftime(TIME_FORMAT)} (in {action['Lead time (h)']} h), "
+            f"Starts {action['Starts'].strftime(TIME_FORMAT)} ({action['Timing']}), "
             f"until {action['Until'].strftime(DAY_FORMAT)}. "
             f"{length_text(action['Length (km)'], action['Lat'], action['Lon'])}. "
             f"Ref {action['Ref']}"
@@ -261,7 +324,7 @@ def inspection_card(item: dict, key_prefix: str) -> None:
         )
         st.caption(
             f"Last run {item['last_run'].strftime(DAY_FORMAT)} ({item['days_since']} days "
-            f"before the forecast), next run {item['next_run'].strftime(DAY_FORMAT)}. "
+            f"before this snapshot), next run {item['next_run'].strftime(DAY_FORMAT)}. "
             f"{length_text(item['length_km'], item['lat'], item['lon'])}. "
             f"Ref {item['ref']}"
         )
@@ -305,6 +368,8 @@ def overview_tab(
     segments: gpd.GeoDataFrame,
     actions: pd.DataFrame,
     stations: Stations,
+    as_of: pd.Timestamp,
+    map_key: str,
 ) -> None:
     map_column, actions_column = st.columns([2, 1])
     with map_column:
@@ -314,12 +379,21 @@ def overview_tab(
             info.markdown(f"Showing **{focus[2]}**")
             reset.button("Show whole line", on_click=clear_focus, width="stretch")
         fmap = risk_map(
-            segments, data.hotspots, data.weather_points, data.assets, stations, focus
+            segments,
+            data.hotspots,
+            data.weather_points,
+            data.assets,
+            stations,
+            focus,
+            data.sensors,
+            data.sensor_readings,
+            as_of,
         )
-        # a new key per focus redraws the map, so it zooms to the chosen stretch
+        # a new key per focus and snapshot redraws the map, so it zooms to the chosen
+        # stretch and shows the sensor readings of that moment
         st_folium(
             fmap,
-            key=f"map-{focus}",
+            key=f"map-{map_key}-{focus}",
             height=config.MAP_HEIGHT_PX,
             use_container_width=True,
             returned_objects=[],
@@ -354,6 +428,16 @@ def actions_tab(actions: pd.DataFrame) -> None:
         selection_mode="multi",
         default=["Act now", "Prepare"],
     )
+    not_confirmed = actions[
+        (actions["Sensor check"] == config.NOT_CONFIRMED)
+        & (actions["Priority"] == "Normal")
+    ]
+    for action in not_confirmed.to_dict("records"):
+        st.info(
+            f"**{action['Hazard']} alert not confirmed by sensor**, "
+            f"{action['Place']}. {action['Suggested action']}. Shown as Normal, see the "
+            "table below (simulated sensor data)."
+        )
     selected = actions[actions["Priority"].isin(shown)]
     caption = f"{len(selected)} stretches, most urgent first."
     if len(selected) > config.MAX_ACTION_CARDS:
@@ -419,7 +503,12 @@ def inspection_tab(
         )
 
 
-def forecast_tab(data: DashboardData, stations: Stations, as_of: pd.Timestamp) -> None:
+def forecast_tab(
+    data: DashboardData,
+    stations: Stations,
+    forecast_run: pd.Timestamp,
+    as_of: pd.Timestamp,
+) -> None:
     points = data.weather_points
     labels = {}
     for row in points.to_dict("records"):
@@ -440,7 +529,8 @@ def forecast_tab(data: DashboardData, stations: Stations, as_of: pd.Timestamp) -
     )
     point = points[points["point_id"] == selected].iloc[0]
     point_forecast = data.forecast[data.forecast["point_id"] == selected]
-    forecast = forecast_window(point_forecast, as_of, config.FORECAST_WINDOW_H)
+    hours = chart_hours(forecast_run, as_of, config.FORECAST_WINDOW_H)
+    forecast = forecast_window(point_forecast, forecast_run, hours)
     severe_gust_ms = config.GUST_SEVERE_INLAND_MS
     if point["area"] == "coastal":
         severe_gust_ms = config.GUST_SEVERE_COASTAL_MS
@@ -451,15 +541,25 @@ def forecast_tab(data: DashboardData, stations: Stations, as_of: pd.Timestamp) -
 
     plot_config = {"displaylogo": False}
     left, right = st.columns(2)
-    left.plotly_chart(temperature_chart(forecast, title_prefix), config=plot_config)
+    left.plotly_chart(
+        add_now_line(temperature_chart(forecast, title_prefix), as_of),
+        config=plot_config,
+    )
     right.plotly_chart(
-        gust_chart(forecast, severe_gust_ms, title_prefix), config=plot_config
+        add_now_line(gust_chart(forecast, severe_gust_ms, title_prefix), as_of),
+        config=plot_config,
     )
     if forecast["precip_mm"].sum() > 0:
-        st.plotly_chart(rain_chart(forecast, title_prefix), config=plot_config)
+        st.plotly_chart(
+            add_now_line(rain_chart(forecast, title_prefix), as_of),
+            config=plot_config,
+        )
     else:
         st.caption("No rain in the forecast at this point.")
-    st.caption("Rail temperature is a model estimate, not a measurement.")
+    st.caption(
+        "Rail temperature is a model estimate, not a measurement. The charts show the "
+        "forecast made at the forecast run, the dotted line is now."
+    )
 
 
 def about_tab() -> None:
@@ -481,6 +581,24 @@ def about_tab() -> None:
         "- Tree results are a screening and need field checks. Outside the 10 m buffer "
         "does not mean safe.\n"
         "- Rail temperature and tree reach are estimates, not measurements."
+    )
+    st.subheader("Sensors (simulated)")
+    st.markdown(
+        "All sensor readings are simulated sensor data, made from the forecast. No real "
+        "hardware is connected. In the two real replays they follow what really "
+        "happened, in the simulated storm they follow the forecast.\n"
+        "- **Weather stations** at two tree hotspots check forecast wind alerts on their "
+        f"stretch: {config.CONFIRMED}, {config.NOT_CONFIRMED} or {config.NOT_YET_MEASURED}. "
+        "The priority stays the same.\n"
+        "- **Rail temperature sensors** check forecast rail alerts the same way. A rail "
+        "alert the sensor did not confirm is shown as Normal. A sensor reading of "
+        f"{config.RAIL_SPEED_LIMIT_C:.0f}°C or more on a day without a forecast rail alert "
+        "raises a sensor alert.\n"
+        "- **Culvert water level sensors** raise their own alerts: "
+        f"{config.WATER_HAZARDOUS_PCT:.0f} % of the culvert height is hazardous, "
+        f"{config.WATER_SEVERE_PCT:.0f} % is severe (team assumption). The culvert "
+        "locations are illustrative.\n"
+        "- A sensor only knows readings up to now, the time of the chosen snapshot."
     )
     st.subheader("Data sources")
     st.markdown(
@@ -538,12 +656,25 @@ def main() -> None:
     folder = config.SCENARIOS[scenario]
     data = cached_data(folder)
     stations = stations_from_table(data.stations)
-    as_of = forecast_time(data)
+    snapshot = st.segmented_control(
+        "Moment",
+        config.SNAPSHOT_LABELS,
+        default=config.SNAPSHOT_LABELS[0],
+        key="snapshot",
+        on_change=clear_focus,
+        help="Before the event (when the forecast was made), during its peak, or after "
+        "it. The forecast stays the same, only now moves.",
+    )
+    if snapshot is None:
+        snapshot = config.SNAPSHOT_LABELS[0]
+    forecast_run = forecast_time(data)
+    as_of = snapshot_time(folder, snapshot, data)
 
     st.caption(
-        f"Decision-support prototype. Forecast from {as_of.strftime(DATE_TIME_YEAR_FORMAT)} "
-        f"({config.TIMEZONE}). Student prototype, not an official product of the railway "
-        "operator."
+        "Decision-support prototype. Forecast from "
+        f"{forecast_run.strftime(DATE_TIME_YEAR_FORMAT)}, situation at "
+        f"{as_of.strftime(DATE_TIME_YEAR_FORMAT)} ({config.TIMEZONE}). Student prototype, "
+        "not an official product of the railway operator."
     )
     if data.is_demo and data.is_simulated_weather:
         st.warning(
@@ -565,10 +696,15 @@ def main() -> None:
             f"**REPLAY.** {data.replay_text}. The tree risk and the weather forecast are "
             "real data: open data and an archived forecast, not today's weather."
         )
+    if data.sensors is not None and data.is_simulated_sensors:
+        st.warning(
+            "**SIMULATED SENSOR DATA.** The sensors on the map and their readings are "
+            "made up from the forecast, no real sensors are connected."
+        )
     for note in data.notes:
         st.info(note)
 
-    segments, actions = prepared_tables(folder)
+    segments, actions = prepared_tables(folder, snapshot)
 
     # the key gives the row a CSS class, so phones can show it as a 2x2 grid
     with st.container(key=METRICS_KEY):
@@ -595,16 +731,20 @@ def main() -> None:
     # only the open tab is built, so a tab switch does not redraw the map
     if overview.open:
         with overview, st.spinner(LOADING_TEXT):
-            overview_tab(data, segments, actions, stations)
+            overview_tab(
+                data, segments, actions, stations, as_of, f"{folder}-{snapshot}"
+            )
     if actions_view.open:
         with actions_view, st.spinner(LOADING_TEXT):
             actions_tab(actions)
     if inspection.open:
         with inspection, st.spinner(LOADING_TEXT):
-            inspection_tab(data, segments, stations, inspection_table(folder), as_of)
+            inspection_tab(
+                data, segments, stations, inspection_table(folder, snapshot), as_of
+            )
     if forecast.open:
         with forecast, st.spinner(LOADING_TEXT):
-            forecast_tab(data, stations, as_of)
+            forecast_tab(data, stations, forecast_run, as_of)
     if about.open:
         with about, st.spinner(LOADING_TEXT):
             about_tab()
