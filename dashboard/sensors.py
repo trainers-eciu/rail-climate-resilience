@@ -10,9 +10,11 @@ Three sensor types:
   segment, it raises no alert of its own
 - rail (rail temperature): confirms or does not confirm forecast rail alerts on its
   segment. A rail alert that is not confirmed no longer sets the priority. On a day the
-  forecast had no rail alert, a reading at the 50°C limit raises a sensor alert
+  forecast had no rail alert, a reading at the rail limit raises a sensor alert
 - water (culvert water level): raises its own alerts, hazard "water"
 """
+
+import datetime as dt
 
 import numpy as np
 import pandas as pd
@@ -203,6 +205,13 @@ def sensor_alerts(
     return pd.DataFrame(rows, columns=columns)
 
 
+def day_is_measured(date: dt.date, as_of: pd.Timestamp) -> bool:
+    """True when as_of has reached the last hourly reading of that day (23:00 local time)"""
+    next_midnight = pd.Timestamp(date + dt.timedelta(days=1), tz=config.TIMEZONE)
+    last_reading = next_midnight - pd.Timedelta(hours=config.SENSOR_READING_INTERVAL_H)
+    return as_of >= last_reading
+
+
 def confirmation_labels(
     forecast_alerts: pd.DataFrame,
     sensors: pd.DataFrame,
@@ -213,9 +222,11 @@ def confirmation_labels(
     Sensor check of each forecast alert, an empty text where no sensor applies.
 
     Only wind and rail alerts on a segment with a sensor of that type get a label:
-    "confirmed by sensor" when the sensor reached the confirm threshold that day,
-    "not confirmed by sensor" when it has readings that day but stayed below, and
-    "not yet measured" when the day has no readings up to as_of.
+    "confirmed by sensor" as soon as the sensor reached the confirm threshold that day,
+    "not confirmed by sensor" only when the whole day is measured (as_of at or after the
+    day's last hourly reading) and the sensor stayed below, and "not yet measured"
+    otherwise. A partly measured day stays "not yet measured", because the peak may
+    still come later that day.
     """
     known = daily_max(readings_until(readings, as_of))
     day_max = {
@@ -233,12 +244,13 @@ def confirmation_labels(
             labels.append("")
             continue
         measured = day_max.get((sensor_id, alert["date"]))
-        if measured is None:
-            labels.append(config.NOT_YET_MEASURED)
-        elif measured >= config.SENSOR_CONFIRM_THRESHOLDS[alert["hazard"]]:
+        threshold = config.SENSOR_CONFIRM_THRESHOLDS[alert["hazard"]]
+        if measured is not None and measured >= threshold:
             labels.append(config.CONFIRMED)
-        else:
+        elif measured is not None and day_is_measured(alert["date"], as_of):
             labels.append(config.NOT_CONFIRMED)
+        else:
+            labels.append(config.NOT_YET_MEASURED)
     return labels
 
 

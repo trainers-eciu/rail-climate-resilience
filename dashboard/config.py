@@ -199,7 +199,7 @@ SNAPSHOTS = {
     },
     "heatwave_2026": {
         "Before": "2026-06-26T06:00:00+03:00",
-        "During": "2026-06-28T15:00:00+03:00",
+        "During": "2026-06-29T14:00:00+03:00",
         "After": "2026-07-01T18:00:00+03:00",
     },
 }
@@ -222,6 +222,8 @@ WATER_SEVERE_PCT = 80.0
 WATER_GAIN_PCT_PER_MM = 6.0
 WATER_DRAIN_SHARE_PER_H = 0.15
 WATER_MAX_PCT = 100.0
+# sensors read once per hour
+SENSOR_READING_INTERVAL_H = 1
 SENSOR_UNITS = {"wind": "m/s", "rail": "°C", "water": "%"}
 SENSOR_TYPE_LABELS = {
     "wind": "Weather station (gusts)",

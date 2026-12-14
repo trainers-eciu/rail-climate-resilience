@@ -161,8 +161,14 @@ def wind_check(values: list[float], as_of: str) -> str:
 
 def test_wind_confirmation_has_three_states():
     assert wind_check([10.0, 16.0], "2026-07-21T12:00") == config.CONFIRMED
-    assert wind_check([10.0, 14.0], "2026-07-21T12:00") == config.NOT_CONFIRMED
+    assert wind_check([10.0, 14.0], "2026-07-21T23:00") == config.NOT_CONFIRMED
     assert wind_check([10.0, 16.0], "2026-07-20T12:00") == config.NOT_YET_MEASURED
+
+
+def test_partly_measured_day_below_the_threshold_is_not_yet_measured():
+    assert wind_check([10.0, 14.0], "2026-07-21T12:00") == config.NOT_YET_MEASURED
+    assert wind_check([10.0, 14.0], "2026-07-21T22:59") == config.NOT_YET_MEASURED
+    assert wind_check([10.0, 14.0], "2026-07-22T03:00") == config.NOT_CONFIRMED
 
 
 def test_unconfirmed_wind_keeps_its_priority():
@@ -185,7 +191,9 @@ def test_unconfirmed_wind_keeps_its_priority():
     assert prioritised["priority"].iloc[0] == Priority.ACT_NOW
 
 
-def rail_case(values_day_one: list[float]) -> pd.DataFrame:
+def rail_case(
+    values_day_one: list[float], as_of: str = "2026-07-21T23:00"
+) -> pd.DataFrame:
     """Rail alerts on day one and two at the sensor segment and day one next to it"""
     sensors = sensor_table([("RT-1", "rail", "VK-005")])
     readings = readings_table("RT-1", "2026-07-21T10:00", values_day_one)
@@ -197,8 +205,9 @@ def rail_case(values_day_one: list[float]) -> pd.DataFrame:
             forecast_alert("VK-005", DAY_ONE, "heat", 3),
         ]
     )
-    as_of = pd.Timestamp("2026-07-21T18:00", tz=TZ)
-    alerts = alerts_at(forecast, sensors, readings, WEATHER_POINTS, as_of)
+    alerts = alerts_at(
+        forecast, sensors, readings, WEATHER_POINTS, pd.Timestamp(as_of, tz=TZ)
+    )
     segments = pd.DataFrame(
         {
             "segment_id": ["VK-005", "VK-006"],
@@ -227,6 +236,17 @@ def test_unconfirmed_rail_alert_drops_out_of_the_priority_on_its_own_segment_onl
     assert neighbour["priority"] == Priority.PREPARE
     heat = by_key[("VK-005", DAY_ONE, "heat")]
     assert heat["priority"] == Priority.PREPARE
+
+
+def test_partly_measured_rail_day_keeps_the_forecast_priority():
+    alerts = rail_case([45.0, 47.5], as_of="2026-07-21T18:00")
+    own = alerts[
+        (alerts["segment_id"] == "VK-005")
+        & (alerts["hazard"] == "rail")
+        & (alerts["date"] == DAY_ONE)
+    ].iloc[0]
+    assert own["confirmation"] == config.NOT_YET_MEASURED
+    assert own["priority"] == Priority.PREPARE
 
 
 def test_confirmed_rail_alert_keeps_its_priority_and_raises_no_duplicate():

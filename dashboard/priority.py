@@ -78,9 +78,15 @@ def suggested_action(hazard: str, priority: Priority, confirmation: str = "") ->
     if hazard == "wind":
         return "Keep a repair team on standby"
     if hazard == "rail" and confirmation == config.NOT_CONFIRMED:
-        return "No speed restriction for now, the rail sensor stays under 50°C"
+        return (
+            "No speed restriction for now, the rail sensor stays under "
+            f"{config.RAIL_SPEED_LIMIT_C:.0f}°C"
+        )
     if hazard == "rail":
-        return "Consider a speed restriction (50°C rule is a team assumption)"
+        return (
+            "Consider a speed restriction "
+            f"({config.RAIL_SPEED_LIMIT_C:.0f}°C rule is a team assumption)"
+        )
     if hazard == "heat":
         return "Check trackside cabinets and rails on sunny stretches"
     if hazard == "rain":
