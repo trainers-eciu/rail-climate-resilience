@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+title: "Climate Risk Screening for the Vilnius-Klaipėda Railway"
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - family-names: "Oliinyk"
+    given-names: "Leonid"
+    orcid: "https://orcid.org/0009-0000-9392-2271"
+  - family-names: "Lall"
+    given-names: "Sara"
+  - family-names: "Soroka"
+    given-names: "Mykhailo"
+version: 1.0.0
+date-released: 2026-12-16
+abstract: "Climate-risk screening for the 376 km Vilnius-Klaipėda railway with open data only. The line is split into 1 km segments. OpenStreetMap forest and the Meta/WRI canopy-height map show where falling trees can reach the overhead wires, and an Open-Meteo forecast gives 72 h heat, rail-temperature, wind and rain alerts against the official national thresholds, checked by replaying a past storm and heatwave. A Streamlit dashboard combines both into priorities per stretch and lists stretches the diagnostic train will not inspect in time."
+keywords:
+  - "climate resilience"
+  - "railway"
+  - "tree-fall risk"
+  - "weather alerts"
+  - "open data"
+  - "decision support"
+license: "MIT"
+repository-code: "https://github.com/trainers-eciu/rail-climate-resilience"
+url: "https://railrisk.leooli.com/"
