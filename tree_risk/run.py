@@ -192,6 +192,7 @@ def main():
         ranked,
         reach_wire=reach_wire,
         data_date=info["snapshot_date"],
+        settlements=settlements,
     )
     maps.web_map(
         out / "corridor_risk_map.html",

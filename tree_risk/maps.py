@@ -18,6 +18,7 @@ import requests
 from matplotlib.artist import Artist
 from matplotlib.colors import to_rgb
 from matplotlib.patches import ConnectionPatch
+from matplotlib.transforms import Bbox
 from shapely.geometry import box
 from shapely.ops import substring
 from zones import ZONE_LABELS
@@ -30,6 +31,16 @@ ZONE_COLORS = {1: "#CC78BC", 2: "#0173B2", 3: "#7F7F7F"}
 FOREST_COLOR, FOREST_EDGE = "#65A30D", "#3F6212"
 INK = "#0F172A"
 MUTED = "#475569"
+# layout in figure coordinates. The inset is square, centred in its slot, and the
+# caption and legend start at its visible left edge.
+TITLE_Y, SUBTITLE_Y = 0.92, 0.88
+INSET_SLOT = (0.67, 0.395, 0.31, 0.44)
+CAPTION_Y, LEGEND_Y = 0.37, 0.255
+FOOTER_Y = 0.06
+# white strips above the title and under the footer that are cropped away (inches)
+CROP_TOP_IN, CROP_BOTTOM_IN = 0.315, 0.405
+# settlements are named in the zoom only if they lie this far inside its edge (m)
+PLACE_LABEL_MARGIN_M = 300
 
 plt.rcParams.update(
     {
@@ -128,18 +139,18 @@ def _caption(top) -> str:
         f"#1  {top['location']}" if top.get("location") else f"#1  {top['segment_id']}"
     ]
     lines.append(
-        f"{top['segment_id']}, km {top['km_start']:.1f}–{top['km_end']:.1f}: "
-        f"{top['length_m']:.0f} m of track"
+        f"{top['length_m']:.0f} m of track, {top['km_start']:.1f}-{top['km_end']:.1f} km "
+        "from Vilnius"
     )
     if top["reason"] == "reach_wire":
         why = (
-            "not mapped as forest in OSM (tree belt)"
+            "Not mapped as forest in OSM (tree belt)."
             if top["zone"] == 3
-            else f"OSM forest Zone {top['zone']}"
+            else f"In OSM forest Zone {top['zone']}."
         )
         lines.append(
             f"Tallest tree {top['max_tree_height_m']:.0f} m, closest {top['min_tree_dist_m']:.0f} m "
-            f"from the track: can reach the wires; {why}"
+            f"from the track: can reach the wires. {why}"
         )
     else:
         lines.append(f"Flagged as OSM forest Zone {top['zone']} (forest distance only)")
@@ -148,7 +159,17 @@ def _caption(top) -> str:
     )
 
 
-def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_date=""):
+def static_map(
+    path,
+    route,
+    hubs,
+    zones,
+    forest,
+    ranked,
+    reach_wire=None,
+    data_date="",
+    settlements=None,
+):
     """Slide map: line coloured by zone, wire-reach stretches, numbered top hotspots,
     and a zoom on hotspot #1 with a caption. Legend and inset sit beside the map."""
     lines = _zone_lines(route, zones)
@@ -278,7 +299,7 @@ def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_d
             zorder=9,
         )
     )
-    ax_in = fig.add_axes((0.67, 0.43, 0.31, 0.44))
+    ax_in = fig.add_axes(INSET_SLOT)
     fin = forest.clip(box(*ib).buffer(200))
     if not fin.empty:
         fin.plot(
@@ -300,6 +321,26 @@ def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_d
     ax_in.set_xlim(ib[0], ib[2])
     ax_in.set_ylim(ib[1], ib[3])
     basemap(ax_in, ESRI_GRAY, 14)
+    if settlements is not None:
+        inner = box(*ib).buffer(-PLACE_LABEL_MARGIN_M)
+        for _, place in settlements[settlements.within(inner)].iterrows():
+            ax_in.text(
+                place.geometry.x,
+                place.geometry.y,
+                place["name"],
+                ha="center",
+                va="center",
+                fontsize=10,
+                fontweight="bold",
+                color=INK,
+                bbox={
+                    "boxstyle": "round,pad=0.2",
+                    "fc": "white",
+                    "ec": "#CBD5E1",
+                    "alpha": 0.9,
+                },
+                zorder=8,
+            )
     ax_in.set_xticks([])
     ax_in.set_yticks([])
     ax_in.set_xlabel("")
@@ -330,8 +371,17 @@ def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_d
                 zorder=20,
             )
         )
+    ax_in.set_aspect("equal")
+    ax_in.apply_aspect()
+    inset_left = ax_in.get_position().x0
     fig.text(
-        0.67, 0.415, _caption(top), fontsize=10, color=INK, va="top", linespacing=1.5
+        inset_left,
+        CAPTION_Y,
+        _caption(top),
+        fontsize=10,
+        color=INK,
+        va="top",
+        linespacing=1.5,
     )
 
     handles: list[Artist] = []
@@ -365,13 +415,15 @@ def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_d
             ms=11,
             mfc=INK,
             mec="white",
-            label=f"Top {C.HOTSPOTS_ON_MAP} hotspots (rank, see hotspots.csv)",
+            label=f"Top {C.HOTSPOTS_ON_MAP} hotspots, numbered by rank",
         ),
     ]
     fig.legend(
         handles=handles,
         loc="upper left",
-        bbox_to_anchor=(0.67, 0.30),
+        bbox_to_anchor=(inset_left, LEGEND_Y),
+        borderaxespad=0,
+        borderpad=0,
         fontsize=10,
         title="Tree-fall screening",
         title_fontsize=11,
@@ -382,7 +434,7 @@ def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_d
     km = route.length / 1000
     fig.text(
         0.01,
-        0.955,
+        TITLE_Y,
         "Railway line: tree-fall risk screening",
         fontsize=16,
         fontweight="bold",
@@ -390,22 +442,27 @@ def static_map(path, route, hubs, zones, forest, ranked, reach_wire=None, data_d
     )
     fig.text(
         0.01,
-        0.915,
-        f"{' – '.join(hubs['station'])} ({km:.1f} km route)",
+        SUBTITLE_Y,
+        f"{' - '.join(hubs['station'])} ({km:.1f} km route)",
         fontsize=12,
         color=INK,
     )
     fig.text(
         0.01,
-        0.015,
+        FOOTER_Y,
         "Screening only: OSM forest outlines are approximate and the canopy model has metre-level "
-        "errors; every flagged stretch needs a field check. "
-        f"Data: © OpenStreetMap contributors (Geofabrik extract {data_date})"
-        + ("; canopy height: Meta/WRI 2024, CC BY 4.0." if reach is not None else "."),
+        "errors. Every flagged stretch needs a field check. "
+        f"Data: © OpenStreetMap contributors (Geofabrik extract {data_date})."
+        + (" Canopy height: Meta/WRI 2024, CC BY 4.0." if reach is not None else ""),
         fontsize=8.5,
         color=MUTED,
     )
-    fig.savefig(path, dpi=200)
+    width_in, height_in = fig.get_size_inches()
+    fig.savefig(
+        path,
+        dpi=200,
+        bbox_inches=Bbox([[0, CROP_BOTTOM_IN], [width_in, height_in - CROP_TOP_IN]]),
+    )
     plt.close(fig)
 
 

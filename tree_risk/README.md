@@ -1,7 +1,7 @@
-# Tree-fall risk layer: Vilnius–Klaipėda mainline
+# Tree-fall risk layer: Vilnius-Klaipėda mainline
 
 A **screening** of where trees threaten the 25 kV overhead line of a railway line,
-here the Vilnius–Klaipėda mainline. The line is cut into 1 km segments with stable IDs
+here the Vilnius-Klaipėda mainline. The line is cut into 1 km segments with stable IDs
 (`VK-000` … `VK-376`) that the weather/alert engine (S) and the dashboard (L)
 join on.
 
@@ -21,8 +21,8 @@ uv run pytest tree_risk                      # tests
 ```
 
 - The first run downloads the OSM extract (~225 MB) to `tree_risk/data/`. The final
-  run also reads ~2–3 GB of canopy-height tile strips and caches them in
-  `tree_risk/data/canopy_cache/` (~18 MB; the full canopy pass took ~20 min with 12
+  run also reads ~2-3 GB of canopy-height tile strips and caches them in
+  `tree_risk/data/canopy_cache/` (~18 MB, the full canopy pass took ~20 min with 12
   threads). Reruns use the cache and take a few minutes. `data/` is git-ignored.
 - Tested with Python 3.12 and GDAL 3.12 on Linux.
 - All settings (segment ID format, zone distances, hub stations, routing
@@ -33,7 +33,7 @@ uv run pytest tree_risk                      # tests
 | Data | Source | Date / version | Licence |
 |---|---|---|---|
 | Railways, forest/wood, level crossings, substations | OpenStreetMap, Geofabrik extract `lithuania-latest.osm.pbf` (resolved to `lithuania-261207.osm.pbf`) | **OSM snapshot 2026-12-07**, downloaded 2026-12-08. Saved in `data/download_info.json` and `output/osm_download_info.json`. | ODbL 1.0, © OpenStreetMap contributors |
-| Canopy height (final phase) | Meta / WRI High Resolution Canopy Height Maps v1 (Tolan et al. 2024), AWS `dataforgood-fb-data` | Imagery mostly 2009–2020 (varies by tile) | CC BY 4.0 |
+| Canopy height (final phase) | Meta / WRI High Resolution Canopy Height Maps v1 (Tolan et al. 2024), AWS `dataforgood-fb-data` | Imagery mostly 2009-2020 (varies by tile) | CC BY 4.0 |
 | Basemaps (maps only) | Esri World Gray Canvas / Topo / Imagery, OpenStreetMap tiles | n/a | credit shown on maps |
 
 The Geofabrik file changes daily. `run.py` saves the snapshot date with every run,
@@ -54,7 +54,7 @@ stretches already cleared since then will still show as "can reach".
    not forced (see `ROUTE_VIA`) but the route passes 15 m from it.
    `output/routing_junction_check.png` shows every hub for a visual check.
 2. **Forest zones.** `landuse=forest` and `natural=wood` polygons within 500 m.
-   The track centreline is split into Zone 1 (≤ 6 m from forest), Zone 2 (6–10 m)
+   The track centreline is split into Zone 1 (≤ 6 m from forest), Zone 2 (6-10 m)
    and Zone 3 (outside the 10 m buffer). All work is in EPSG:3346 (metres).
    Zones are kept as exact stretches along the track (km from Vilnius), so the zone
    lengths add up to the route length.
@@ -69,7 +69,7 @@ stretches already cleared since then will still show as "can reach".
      `h ≥ √(d² + 5.5²)`, over a stretch of 2·√(h² − d² − 5.5²). Fields
      `tree_can_reach_wire`, `reach_wire_m`. `hotspots.csv` is ranked on this layer.
 
-   The union of those stretches is each layer; per segment it is cut to the segment.
+   The union of those stretches is each layer. Per segment it is cut to the segment.
 5. **Sensitivity (final).** Both layers are recomputed for every minimum distance
    in {3, 4, 5} m × minimum height in {3, 5} m (`output/sensitivity.csv`). The main
    outputs use 3 m / 3 m, and the headline is given as the range over the grid.
@@ -96,7 +96,7 @@ stretches already cleared since then will still show as "can reach".
 | `corridor_forest_risk_map.png` | Static map for slides: colour-blind-safe colours, numbered top 10 hotspots, zoom and caption for #1. |
 | `corridor_risk_map.html` | Interactive map: segments, zones, reach stretches, hotspots, assets, forest. |
 | `routing_junction_check.png` | Routed line vs OSM tracks at each hub. |
-| `route_legs.csv`, `hubs.geojson` | Leg lengths; hub stations with `station, km` (the dashboard uses these for place names). |
+| `route_legs.csv`, `hubs.geojson` | Leg lengths, hub stations with `station, km` (the dashboard uses these for place names). |
 | `run_info.json`, `osm_download_info.json`, `canopy_dataset.json` | Provenance. |
 
 ### `segments.geojson` fields
@@ -107,7 +107,7 @@ stretches already cleared since then will still show as "can reach".
 | `km_start`, `km_end` | float | distance from Vilnius along the routed track |
 | `length_m` | float | segment length (1000 except the last) |
 | `zone1_m` | float | metres of track within 6 m of forest |
-| `zone2_m` | float | metres 6–10 m from forest |
+| `zone2_m` | float | metres 6-10 m from forest |
 | `zone3_m` | float | metres outside the 10 m buffer |
 | `worst_zone` | int | 1, 2 or 3: the worst zone present in the segment |
 | `min_forest_dist_m` | float | closest distance from the segment to OSM forest/wood. **Capped at 500** (= no forest within 500 m). |
@@ -143,56 +143,47 @@ Routed length **376.5 km** (legs in `output/route_legs.csv`). There are no gap b
 | | km | % of route |
 |---|---:|---:|
 | Zone 1: within 6 m of forest | 5.14 | 1.4 % |
-| Zone 2: 6–10 m from forest | 26.09 | 6.9 % |
+| Zone 2: 6-10 m from forest | 26.09 | 6.9 % |
 | Zone 3: outside the 10 m buffer | 345.31 | 91.7 % |
 | A tree can reach the track (height ≥ distance) | 17.79 | 4.7 % |
 | **A tree can reach the contact wire (5.5 m)** | **12.03** | **3.2 %** |
 
-Over the sensitivity grid (minimum distance 3–5 m × minimum height 3–5 m):
+Over the sensitivity grid (minimum distance 3-5 m × minimum height 3-5 m):
 
-- **contact wire: 11.96–12.03 km (3.18–3.20 %)**
-- track: 17.57–17.79 km (4.67–4.72 %)
+- **contact wire: 11.96-12.03 km (3.18-3.20 %)**
+- track: 17.57-17.79 km (4.67-4.72 %)
 
 The range is narrow because the reach is carried by tall trees. A crown that touches
-the 3 m cut-off also covers cells at 4–6 m, which still reach, and trees of 3–5 m
+the 3 m cut-off also covers cells at 4-6 m, which still reach, and trees of 3-5 m
 hardly ever reach the wire anyway. The same top 5 segments lead in every combination.
 
 - The wire layer flags 142 segments, 77 of them in Zone 3: most of the risk is in
   **tree belts and single trees that OSM does not map as forest**. Hotspot #1 (VK-078,
-  between Kaišiadorys and Gaižiūnai) and the VK-173–175 stretches near Baisogala were
+  between Kaišiadorys and Gaižiūnai) and the VK-173-175 stretches near Baisogala were
   checked on satellite imagery: both are lines of trees right next to the track.
 - 4 of the top 20 wire hotspots have their closest tree at the 3 m cut-off.
 - `assets.geojson`: 122 road level crossings, 199 pedestrian crossings and only
   **2 traction substations** (VK-188, VK-304).
 
-## Fixes made to the original notebook (Part 1)
+## Route and forest checks
 
-1. **Route checked.** The free shapefile layers have no `service` column, so the old
-   filter did nothing. They are no longer available at the old URL either. The
-   pipeline now reads the full `.osm.pbf`. Leg lengths are printed and checked
-   against ~376 km, and the run warns if the hubs are out of order or the route
-   overlaps itself. Two routing errors were found and fixed:
-   - **Radviliškis:** the southern approach only reaches the station through
-     yard-tagged tracks. Dropping those sent the route on a ~70 km loop via Šiauliai
-     (449 km in total). Station tracks are now allowed at a ×10 cost. A penalty on
-     `electrified=no` then moves the route off an unwired bypass along the yard's edge.
-   - **Kretinga:** the station node sits on a side track. Forcing the route through
-     it made the route reverse ~0.4 km, so Kretinga is now a label hub only.
-2. **10 m everywhere.** The old 12 m variable name and the "6–12 m / >12 m" web labels are gone.
-3. **Basemap credit restored.** `attribution=""` was removed.
-4. **No hard-coded "376 km".** The title uses the computed length.
-5. **Dead code removed:** Overpass/`POSTPASS_ENDPOINTS`, duplicate imports, and
-   `!pip`. Packages are in the repo's `pyproject.toml` / `uv.lock`.
-6. **Download date recorded** (see Data sources).
-7. **Forest tags checked.** The PBF has 4,259 polygons tagged `natural=wood` but not
-   `landuse=forest`. Within 500 m of the line, 36 such polygons are now included.
-   (Geofabrik's free layer already merged woods into its `forest` class, so the old
-   notebook probably counted them too. Now it is explicit.)
+The run prints the leg lengths (checked against ~376 km) and warns if the hubs are out
+of order or the route overlaps itself. Two routing problems shaped the weights above:
+
+- **Radviliškis:** the southern approach only reaches the station through yard-tagged
+  tracks. Without them the route took a ~70 km loop via Šiauliai (449 km in total), so
+  station tracks are allowed at a ×10 cost. The `electrified=no` penalty then keeps the
+  route off an unwired bypass along the yard's edge.
+- **Kretinga:** the station node sits on a side track, and forcing the route through it
+  made the route reverse ~0.4 km, so Kretinga is a label hub only.
+
+Forest includes `natural=wood` as well as `landuse=forest`: within 500 m of the line,
+36 polygons are tagged only `natural=wood`.
 
 ## Known limits
 
 - The route follows **one OSM track** of a double-track line. The other track is
-  ~4–5 m away, so on that side trees are slightly closer to the second line's
+  ~4-5 m away, so on that side trees are slightly closer to the second line's
   wires than computed. To be conservative, set `REACH_MARGIN_M` to a negative value
   (e.g. −2.5), or compute per track later.
 - Distances are measured from the track centreline. The wire layer adds the 5.5 m

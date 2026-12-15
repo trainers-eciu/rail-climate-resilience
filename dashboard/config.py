@@ -42,9 +42,8 @@ DIAGNOSTIC_INTERVAL_DAYS = 14
 # a hit segment needs its own inspection if the next run is more than this after the event
 INSPECTION_MARGIN_DAYS = 2
 
-# layer names in sensitivity.csv, as the tree-fall layer writes them
+# wire layer name in sensitivity.csv, as the tree-fall layer writes it
 SENSITIVITY_WIRE_LAYER = "wire"
-SENSITIVITY_TRACK_LAYER = "track"
 
 # hours of forecast shown in the charts, counted from the forecast run
 FORECAST_WINDOW_H = 72
@@ -57,7 +56,6 @@ SENSOR_HISTORY_H = 24
 BRAND_RED = "#F8423A"
 BRAND_DARK_CHERRY = "#621244"
 BRAND_VIOLET = "#9063CD"
-BRAND_LILAC = "#CCAED0"
 BRAND_GREY = "#D0D3D4"
 BRAND_BLACK = "#000000"
 # darker grey derived from the brand grey, readable as text on white

@@ -1,6 +1,6 @@
 # Rail temperature model: calibration note
 
-The engine estimates rail temperature from the forecast; it is an **estimate**, not a
+The engine estimates rail temperature from the forecast. It is an **estimate**, not a
 measurement. This note checks the model against published figures, gives its
 uncertainty as a range and shows what that range means for the 50°C rule (a team
 assumption, not verified).
@@ -20,8 +20,8 @@ line, so the check below uses published figures from elsewhere.
 
 | Source | What it reports | Model in the same situation |
 |---|---|---|
-| Network Rail, UK (2015 media briefing; 2023 "Why rails buckle in Britain") | Rails in direct sunshine "can be as much as 20 degrees centigrade above air temperature"; at 30°C air "up to 20 degrees higher" | +15.9°C in full sun, below the published maximum |
-| Yang et al. 2026, *Eng* 7(10) 571, field sensors on a ballasted line in Shanxi, China, Aug–Dec 2024 | Monthly maximum rail temperature above maximum air temperature on open track: 14.3, 11.7, 6.3, 7.2 and 14.2°C | 14.3°C (August) is inside the model's range of +13 to +19°C |
+| Network Rail, UK (2015 media briefing, 2023 "Why rails buckle in Britain") | Rails in direct sunshine "can be as much as 20 degrees centigrade above air temperature", and at 30°C air "up to 20 degrees higher" | +15.9°C in full sun, below the published maximum |
+| Yang et al. 2026, *Eng* 7(10) 571, field sensors on a ballasted line in Shanxi, China, Aug-Dec 2024 | Monthly maximum rail temperature above maximum air temperature on open track: 14.3, 11.7, 6.3, 7.2 and 14.2°C | 14.3°C (August) is inside the model's range of +13 to +19°C |
 | Network Rail, UK (2015 media briefing) | "A painted rail will be five to ten degrees cooler than an unpainted rail" | White coating (R = 0.70): 9.6°C cooler in full sun |
 
 Sources:
@@ -58,18 +58,18 @@ recent forecast):
 | Hotter end | 0.20 | 35 | +19.4°C | 51.1°C | 262 | 31.5°C |
 | Coating scenario | 0.70 | 40 | +6.4°C | 38.9°C | 0 | 23.1°C |
 
-During the June–July 2026 heatwave the central estimate peaked at 47.8°C, just under
+During the June-July 2026 heatwave the central estimate peaked at 47.8°C, just under
 50°C. At the hotter end of the range the rail crossed 50°C on 262 segment-days. So
 **whether rail alerts fire in a real Lithuanian heatwave depends on the model's
 uncertainty**: the result is "close to the 50°C rule", not "safely below it". White
 coating (a scenario, not a measured value) would have kept the rail near 39°C, about 9°C
-cooler, in line with the published 5–10°C.
+cooler, in line with the published 5-10°C.
 
 ## Conclusions
 
 - Keep R = 0.25 and h_eff = 40 W/(m²·K). The model agrees with the published figures.
 - State rail temperatures as an estimate with ±3°C.
-- Rail alerts near 50°C are borderline: in the June–July 2026 heatwave every one of the
+- Rail alerts near 50°C are borderline: in the June-July 2026 heatwave every one of the
   18 forecast points peaked between 45.6 and 47.8°C (central estimate), 2 to 4.5°C under
   the rule, so the whole line was within the model's uncertainty of it.
 - Real rail temperature sensors on a few sunny stretches would narrow the range more

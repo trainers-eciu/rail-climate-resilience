@@ -1,10 +1,10 @@
 # Snapshot: replay of the July 2024 storm
 
 Made with `uv run python weather/run.py --replay storm_2024`. Real archived forecasts
-(Open-Meteo, ICON model), not simulated. The event: 28–29 July 2024, a storm from Sunday
+(Open-Meteo, ICON model), not simulated. The event: 28-29 July 2024, a storm from Sunday
 afternoon into Monday with strong gusts and very heavy rain. News reports at the time
 (LRT, 29 July 2024) mention about 30 train services affected, hour-long delays on the
-Vilnius–Klaipėda route, a power cut at Radviliškis station, and over 90 mm of rain in
+Vilnius-Klaipėda route, a power cut at Radviliškis station, and over 90 mm of rain in
 12 hours around Šiauliai and Telšiai.
 
 - `alerts.csv`, `forecast.csv`, `weather_points.csv`, 72 h charts: the forecast as it was
@@ -32,8 +32,8 @@ reference.
 - Heaviest rain: 108.7 mm in 12 h between Šiauliai and Telšiai and 105.5 mm at
   Radviliškis on 29 July (short-range forecast), both flagged 42 h ahead. This matches the
   reported 90+ mm there.
-- Strongest gust: 27.6 m/s at Radviliškis on 29 July (short-range forecast; ERA5 has 31.1
-  m/s there), flagged 42 h ahead. LHMT had forecast gusts of 22–27 m/s.
+- Strongest gust: 27.6 m/s at Radviliškis on 29 July (short-range forecast, ERA5 has 31.1
+  m/s there), flagged 42 h ahead. LHMT had forecast gusts of 22-27 m/s.
 - Missed: 2 point-days of wind on 28 July near the coast (between Plungė and Kretinga, and
   Kretinga), against both references: gusts were reached but no forecast morning had
   flagged them.

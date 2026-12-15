@@ -1,6 +1,6 @@
 # weather: forecast and alert engine
 
-Fetches a 7-day hourly weather forecast for points along the Vilnius–Klaipėda line,
+Fetches a 7-day hourly weather forecast for points along the Vilnius-Klaipėda line,
 estimates rail temperature, applies heat, rail, wind and rain alert rules and writes
 alerts per 1 km segment for the dashboard.
 
@@ -69,7 +69,7 @@ All thresholds are in `config.py`.
 
 | Hazard | Rule (`rule` in alerts.csv) | Level | Source |
 |---|---|---|---|
-| Heat | daily max air ≥ 30°C on 1–2 days (`karstis_30`) | 2 hazardous | LHMT official criteria |
+| Heat | daily max air ≥ 30°C on 1-2 days (`karstis_30`) | 2 hazardous | LHMT official criteria |
 | Heat | daily max air ≥ 30°C on 3+ days in a row (`kaitra_3day`) | 3 severe | LHMT official criteria |
 | Rail | estimated rail temperature ≥ 50°C (`rail_50c_team_assumption`) | 3 speed-restriction risk | **team assumption, not verified** |
 | Wind | max gust ≥ 15 m/s (`smarkus_vejas_15`) | 2 hazardous | LHMT official criteria |
@@ -125,8 +125,8 @@ forecast model.
 
 | Event | Days | Hazards checked |
 |---|---|---|
-| `heatwave_2026` | 27 June – 1 July 2026 (official LHMT "kaitra") | heat, rail |
-| `storm_2024` | 28–29 July 2024 | wind, rain |
+| `heatwave_2026` | 27 June to 1 July 2026 (official LHMT "kaitra") | heat, rail |
+| `storm_2024` | 28-29 July 2024 | wind, rain |
 
 Each replay writes to `snapshots/replay_<event>/`:
 
@@ -160,6 +160,6 @@ The engine only looks 72 h ahead, so a lead time can never be longer than about 
   for the Kretinga district boundary along the track. A point wrongly marked inland gets
   the lower, more cautious threshold.
 - **Nearest point:** weather at a segment equals the forecast at the nearest point, up to
-  about 10–15 km away.
+  about 10-15 km away.
 - **Demo heatwave:** synthetic numbers chosen to trigger the heat and rail rules, not a
   real event.

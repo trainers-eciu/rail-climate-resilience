@@ -12,4 +12,4 @@ synthetic heatwave from a fixed forecast run on 20 July 2026 06:00 (daily max ai
 - `SIMULATED_WEATHER`: empty marker file. Copy it along with the CSVs, so the dashboard
   labels the weather as SIMULATED.
 
-This snapshot will be replaced by a replay of a real event.
+It is the example output of demo mode. For real events, see the `replay_*` snapshots.

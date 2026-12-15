@@ -1,7 +1,7 @@
 # Snapshot: replay of the June-July 2026 heatwave
 
 Made with `uv run python weather/run.py --replay heatwave_2026`. Real archived forecasts
-(Open-Meteo, ICON model), not simulated. The event: 27 June – 1 July 2026, an official
+(Open-Meteo, ICON model), not simulated. The event: 27 June to 1 July 2026, an official
 LHMT "kaitra" (3+ days with a daily max of 30°C or more).
 
 - `alerts.csv`, `forecast.csv`, `weather_points.csv`, 72 h charts: the forecast as it was
