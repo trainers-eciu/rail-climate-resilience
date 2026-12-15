@@ -33,7 +33,7 @@ PRIORITY_RULE = [
     (
         "Prepare",
         (
-            "Severe wind anywhere, or hazardous wind near forest (Zone 1 or 2) or "
+            "Severe wind anywhere, or hazardous wind where forest is within 10 m of the track or "
             "where trees can reach the track, or any severe heat, rail, rain or "
             "culvert water alert"
         ),

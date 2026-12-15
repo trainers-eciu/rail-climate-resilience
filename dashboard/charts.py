@@ -19,7 +19,11 @@ def base_layout(fig: go.Figure, title: str, y_title: str) -> go.Figure:
         legend={"orientation": "h", "y": -0.2},
         margin={"l": 10, "r": 10, "t": 50, "b": 10},
         font_family="Arial, sans-serif",
+        # no drag to zoom, so a swipe over a chart scrolls the page on phones
+        dragmode=False,
     )
+    fig.update_xaxes(fixedrange=True)
+    fig.update_yaxes(fixedrange=True)
     return fig
 
 
@@ -35,17 +39,33 @@ def add_threshold(
     )
 
 
-def chart_hours(forecast_run: pd.Timestamp, as_of: pd.Timestamp, min_hours: int) -> int:
+def chart_hours(
+    forecast_run: pd.Timestamp, as_of: pd.Timestamp, min_hours: int, ahead_hours: int
+) -> int:
     """
-    Hours shown from the forecast run: at least min_hours, and up to as_of when it is
-    later, so a snapshot after the event still shows the whole event
+    Hours shown from the forecast run: at least min_hours, and up to ahead_hours past
+    as_of when that is later, so a snapshot during or after the event still shows what
+    comes next. The forecast window cuts this where the data ends.
     """
     hours_to_now = int((as_of - forecast_run.floor("h")) / pd.Timedelta(hours=1)) + 1
-    return max(min_hours, hours_to_now)
+    return max(min_hours, hours_to_now + ahead_hours)
 
 
-def add_now_line(fig: go.Figure, now: pd.Timestamp) -> go.Figure:
-    """Dotted vertical line at the snapshot time, labelled "Now" """
+def add_now_line(fig: go.Figure, start: pd.Timestamp, now: pd.Timestamp) -> go.Figure:
+    """
+    Dotted vertical line at the snapshot time, labelled "Now", with the hours from the
+    chart start up to now shaded grey, because that part of the forecast has already
+    happened.
+    """
+    if now > start:
+        fig.add_vrect(
+            x0=start,
+            x1=now,
+            fillcolor=config.MUTED_GREY,
+            opacity=config.PAST_SHADE_OPACITY,
+            layer="below",
+            line_width=0,
+        )
     fig.add_shape(
         type="line",
         x0=now,
@@ -141,7 +161,7 @@ def rain_chart(forecast: pd.DataFrame, title_prefix: str = "") -> go.Figure:
         x=forecast["time"],
         y=forecast["precip_mm"],
         name="Rain per hour",
-        marker_color=colours["gust"],
+        marker_color=colours["rain"],
     )
     fig.add_scatter(
         x=forecast["time"],

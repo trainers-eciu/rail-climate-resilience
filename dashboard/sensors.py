@@ -27,8 +27,6 @@ SENSOR_COLUMNS = [
     "segment_id",
     "location",
     "unit",
-    "fmea_row",
-    "phase",
     "illustrative",
     "simulated",
 ]
@@ -71,6 +69,20 @@ def water_levels(
         level_pct = min(level_pct, max_pct)
         levels.append(level_pct)
     return np.array(levels)
+
+
+def with_history(hourly: pd.DataFrame, history_hours: int) -> pd.DataFrame:
+    """
+    Hourly forecast rows with history_hours added before the first row.
+
+    The added hours copy the first forecast hours one period earlier, so they follow the
+    same daily pattern. Readings made from them give a sensor a past before the forecast
+    run, as a real sensor would have.
+    """
+    hourly = hourly.sort_values("time")
+    history = hourly.head(history_hours).copy()
+    history["time"] = history["time"] - pd.Timedelta(hours=history_hours)
+    return pd.concat([history, hourly], ignore_index=True)
 
 
 def observed_rail_scale(forecast_rail_c: pd.Series, observed_peak_c: float) -> float:

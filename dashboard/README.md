@@ -46,7 +46,7 @@ The screen has five tabs: an overview with the map and the most urgent actions (
 or Prepare when nothing is Act now), the actions as cards (the first 12, all of them in a
 table below), the inspection list, the forecast charts per point (the 72 h after the
 forecast run, even when `forecast.csv` covers more, with a ±3°C band for the rail
-estimate), and how it works. Only the open tab is built. The layout works on phones:
+estimate), and how it works (the About tab). Only the open tab is built. The layout works on phones:
 there the metrics form a 2x2 grid and the legend shows only the priority colours. Cards
 for stretches over 20 km show no single coordinate or OpenStreetMap link.
 Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
@@ -128,7 +128,7 @@ file misses a column.
 | `weather_points.csv` | weather engine | `point_id, name, lat, lon, km_from_vilnius, area, segment_ids` |
 | `hubs.geojson` (optional) | tree-fall layer | `station, km`: station positions, only used for place names |
 | `diagnostic_runs.csv` | track operator | `run_id, status (done/planned), start_time, end_time, km_start, km_end` |
-| `sensors.geojson` (optional) | sensors | points (WGS84): `sensor_id, sensor_type (wind/rail/water), segment_id, location, unit, fmea_row, phase (pilot/2030-2040), illustrative, simulated` |
+| `sensors.geojson` (optional) | sensors | points (WGS84): `sensor_id, sensor_type (wind/rail/water), segment_id, location, unit, illustrative, simulated` |
 | `sensor_readings.csv` (optional) | sensors | `sensor_id, time, value, unit, simulated`: hourly readings |
 
 The two sensor files are dashboard-only inputs, not part of the shared files between the

@@ -280,7 +280,7 @@ def sensor_positions(
     hotspot_places = dict(zip(hotspots["segment_id"], hotspots["location"]))
     rows = []
     points = []
-    for sensor_id, sensor_type, segment_id, fmea_row, phase, _ in config.DEMO_SENSORS:
+    for sensor_id, sensor_type, segment_id, _ in config.DEMO_SENSORS:
         segment = by_segment[segment_id]
         location = hotspot_places.get(segment_id)
         if location is None:
@@ -292,8 +292,6 @@ def sensor_positions(
                 "segment_id": segment_id,
                 "location": location,
                 "unit": config.SENSOR_UNITS[sensor_type],
-                "fmea_row": fmea_row,
-                "phase": phase,
                 "illustrative": sensor_type == "water",
                 "simulated": True,
             }
@@ -308,15 +306,20 @@ def sensor_readings(
     weather_points: pd.DataFrame,
     rail_scale: float,
 ) -> pd.DataFrame:
-    """Hourly readings of every sensor over the whole forecast, from its forecast point"""
+    """
+    Hourly readings of every sensor from its forecast point, over the whole forecast plus
+    SENSOR_HISTORY_H calm hours before the forecast run
+    """
     rng = np.random.default_rng(config.SENSOR_SEED)
-    factors = {sensor[0]: sensor[5] for sensor in config.DEMO_SENSORS}
+    factors = {sensor[0]: sensor[3] for sensor in config.DEMO_SENSORS}
     readings = []
     for sensor in positions.to_dict("records"):
         point_id = sensors.point_of_segment(weather_points, sensor["segment_id"])[
             "point_id"
         ]
-        point = forecast[forecast["point_id"] == point_id].sort_values("time")
+        point = sensors.with_history(
+            forecast[forecast["point_id"] == point_id], config.SENSOR_HISTORY_H
+        )
         sensor_type = sensor["sensor_type"]
         noise = config.SENSOR_NOISE[sensor_type]
         if sensor_type == "wind":

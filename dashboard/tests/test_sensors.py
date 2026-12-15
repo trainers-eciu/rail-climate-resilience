@@ -7,7 +7,8 @@ import pytest
 import config
 from inspection import inspection_status
 from loader import load_data
-from map_view import sparkline_svg
+from map_view import sensor_popup, sparkline_svg
+from places import stations_from_table
 from priority import Priority, add_alert_priority, alert_table
 from sensors import (
     alerts_at,
@@ -15,6 +16,7 @@ from sensors import (
     readings_until,
     water_levels,
     wind_readings,
+    with_history,
 )
 
 TZ = config.TIMEZONE
@@ -35,8 +37,6 @@ def sensor_table(rows: list[tuple[str, str, str]]) -> pd.DataFrame:
                 "segment_id": segment_id,
                 "location": "near a station",
                 "unit": config.SENSOR_UNITS[sensor_type],
-                "fmea_row": "F-01",
-                "phase": "pilot",
                 "illustrative": False,
                 "simulated": True,
             }
@@ -277,8 +277,9 @@ def test_without_sensors_the_alerts_only_get_a_source():
 
 
 def test_sparkline_has_a_point_per_reading():
-    svg = sparkline_svg([1.0, 2.0, 3.0], 2.5)
+    svg = sparkline_svg([1.0, 2.0, 3.0], 2.5, "#0072B2")
     assert svg.startswith("<svg")
+    assert 'stroke="#0072B2"' in svg
     assert svg.count(",") == 3
 
 
@@ -346,3 +347,39 @@ def test_alert_table_splits_the_stretch_at_the_sensor():
     rail = table[table["Hazard"] == "Rail temperature"]
     assert set(rail["Sensor check"]) == {"", config.NOT_CONFIRMED}
     assert set(rail["Priority"]) == {"Prepare", "Normal"}
+
+
+INTERNAL_TEXTS = ["FMEA", "F-0", "roadmap", "VK-", "Zone", "Illustrative"]
+
+
+def test_history_copies_the_first_hours_one_period_earlier():
+    times = pd.date_range("2026-07-20T06:00", periods=48, freq="h", tz=TZ)
+    hourly = pd.DataFrame({"time": times, "gust_ms": range(48)})
+    extended = with_history(hourly, 24)
+    assert len(extended) == 72
+    assert extended["time"].iloc[0] == times[0] - pd.Timedelta(hours=24)
+    assert list(extended["gust_ms"].head(24)) == list(range(24))
+
+
+@pytest.mark.parametrize("folder", list(config.SNAPSHOTS))
+def test_sensor_popups_are_for_dispatchers_and_have_a_past_at_before(folder):
+    data = load_data(config.DATA_DIR / folder)
+    assert data.sensors is not None and data.sensor_readings is not None
+    before = pd.Timestamp(config.SNAPSHOTS[folder]["Before"]).tz_convert(TZ)
+    for sensor in data.sensors.to_dict("records"):
+        popup = sensor_popup(sensor, data.sensor_readings, before)
+        assert "<svg" in popup
+        for text in INTERNAL_TEXTS:
+            assert text not in popup
+
+
+@pytest.mark.parametrize("folder", list(config.SNAPSHOTS))
+def test_alert_rows_shown_to_dispatchers_name_places_not_ids(folder):
+    data = load_data(config.DATA_DIR / folder)
+    alerts, _ = snapshot_alerts(folder, "During")
+    segments = data.segments.sort_values("km_start").reset_index(drop=True)
+    table = alert_table(alerts, segments, stations_from_table(data.stations))
+    shown = table.drop(columns=["Ref"]).astype(str)
+    for column in shown.columns:
+        for text in INTERNAL_TEXTS:
+            assert not shown[column].str.contains(text).any(), (column, text)

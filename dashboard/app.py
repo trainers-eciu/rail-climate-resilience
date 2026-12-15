@@ -17,6 +17,7 @@ from charts import (
     temperature_chart,
 )
 from inspection import inspection_status, run_log_is_out_of_date
+from labels import data_details, data_label
 from loader import DashboardData, load_data
 from map_view import LAYER_EXPLANATIONS, risk_map
 from places import (
@@ -40,18 +41,41 @@ from priority import (
 )
 from sensors import alerts_at
 
-DAY_FORMAT = "%a %d %b"
-TIME_FORMAT = "%a %d %b, %H:%M"
-DATE_TIME_YEAR_FORMAT = "%a %d %b %Y, %H:%M"
+# the weekday helps plan crews and train runs, the month is written out to avoid misreading
+DAY_FORMAT = "%A %d %B"
+TIME_FORMAT = "%A %d %B, %H:%M"
+DATE_TIME_YEAR_FORMAT = "%A %d %B %Y, %H:%M"
 ZONE_TEXT = {
-    1: "within 6 m (Zone 1)",
-    2: "6 to 10 m (Zone 2)",
-    3: "outside the 10 m buffer",
+    1: "within 6 m of the track",
+    2: "6-10 m from the track",
+    3: "more than 10 m from the track",
 }
 CARD_COLUMNS = 2
+
+
+def date_text(time: pd.Timestamp, pattern: str) -> str:
+    """
+    Date in the given strftime pattern, with the day without a leading zero ("1 July").
+
+    The day number is filled in by hand, because the strftime flag for it differs between
+    Linux and Windows.
+    """
+    return time.strftime(pattern.replace("%d", str(time.day)))
+
+
 OVERVIEW_TOP_ACTIONS = 4
 TABS_KEY = "main_tabs"
 METRICS_KEY = "metrics"
+MAP_KEY = "overview_map"
+LAYER_HINT_KEY = "layer_hint"
+SCROLL_TO_MAP_KEY = "scroll_to_map"
+# brings the map into view after "Show on map", the delay lets the tab switch finish
+SCROLL_TO_MAP_SCRIPT = (
+    "<script>setTimeout(function () {"
+    f" var map = document.querySelector('.st-key-{MAP_KEY}');"
+    " if (map) { map.scrollIntoView({behavior: 'smooth', block: 'start'}); }"
+    " }, 300);</script>"
+)
 OVERVIEW_TAB = "Overview"
 # spinner text while a tab is built, Streamlit shows it only after 0.5 s
 LOADING_TEXT = "Loading..."
@@ -157,7 +181,7 @@ def alert_summary(prioritised_alerts: pd.DataFrame) -> pd.Series:
     for row in per_hazard.to_dict("records"):
         text = (
             f"{HAZARD_LABELS[row['hazard']]}: {LEVEL_LABELS[row['level']]}, "
-            f"from {row['start'].strftime(TIME_FORMAT)}"
+            f"from {date_text(row['start'], TIME_FORMAT)}"
         )
         if row["confirmation"]:
             text += f" ({row['confirmation']})"
@@ -192,6 +216,7 @@ def capitalised(text: str) -> str:
 def show_on_map(first: int, last: int, label: str) -> None:
     """Button callback: zoom the overview map to one stretch and open the overview tab"""
     st.session_state["focus"] = (first, last, label)
+    st.session_state[SCROLL_TO_MAP_KEY] = True
     st.session_state[TABS_KEY] = OVERVIEW_TAB
 
 
@@ -248,10 +273,9 @@ def action_card(action: dict, key_prefix: str) -> None:
         if action["Source"] != "Forecast":
             st.markdown("Raised by a sensor (simulated sensor data)")
         st.caption(
-            f"Starts {action['Starts'].strftime(TIME_FORMAT)} ({action['Timing']}), "
-            f"until {action['Until'].strftime(DAY_FORMAT)}. "
-            f"{length_text(action['Length (km)'], action['Lat'], action['Lon'])}. "
-            f"Ref {action['Ref']}"
+            f"Starts {date_text(action['Starts'], TIME_FORMAT)} ({action['Timing']}), "
+            f"until {date_text(action['Until'], DAY_FORMAT)}. "
+            f"{length_text(action['Length (km)'], action['Lat'], action['Lon'])}."
         )
         label = f"{action['Hazard']} ({action['Level'].lower()}): {action['Place']}"
         location_buttons(
@@ -319,14 +343,13 @@ def inspection_card(item: dict, key_prefix: str) -> None:
         st.badge("Inspect", color="red")
         st.markdown(f"**{capitalised(item['place'])}**")
         st.write(
-            f"Bad weather until {item['event_end'].strftime(DAY_FORMAT)}. The next diagnostic "
+            f"Bad weather until {date_text(item['event_end'], DAY_FORMAT)}. The next diagnostic "
             f"run is {gap_days} days later, so check this stretch soon after the event."
         )
         st.caption(
-            f"Last run {item['last_run'].strftime(DAY_FORMAT)} ({item['days_since']} days "
-            f"before this snapshot), next run {item['next_run'].strftime(DAY_FORMAT)}. "
-            f"{length_text(item['length_km'], item['lat'], item['lon'])}. "
-            f"Ref {item['ref']}"
+            f"Last run {date_text(item['last_run'], DAY_FORMAT)} ({item['days_since']} days "
+            f"before now), next run {date_text(item['next_run'], DAY_FORMAT)}. "
+            f"{length_text(item['length_km'], item['lat'], item['lon'])}."
         )
         location_buttons(
             f"{key_prefix}-{item['ref']}",
@@ -354,7 +377,7 @@ def run_log_table(
             )
         rows.append(
             {
-                "Date": run["start_time"].strftime(DAY_FORMAT),
+                "Date": date_text(run["start_time"], DAY_FORMAT),
                 "Status": str(run["status"]).capitalize(),
                 "Stretch covered": covered,
                 "Time": f"{run['start_time']:%H:%M} to {run['end_time']:%H:%M}",
@@ -391,13 +414,22 @@ def overview_tab(
         )
         # a new key per focus and snapshot redraws the map, so it zooms to the chosen
         # stretch and shows the sensor readings of that moment
-        st_folium(
-            fmap,
-            key=f"map-{map_key}-{focus}",
-            height=config.MAP_HEIGHT_PX,
-            use_container_width=True,
-            returned_objects=[],
-        )
+        with st.container(key=MAP_KEY):
+            st_folium(
+                fmap,
+                key=f"map-{map_key}-{focus}",
+                height=config.MAP_HEIGHT_PX,
+                use_container_width=True,
+                returned_objects=[],
+            )
+        if st.session_state.pop(SCROLL_TO_MAP_KEY, False):
+            st.html(SCROLL_TO_MAP_SCRIPT, unsafe_allow_javascript=True)
+        # phones fold the layer box into an icon, so say where it is
+        with st.container(key=LAYER_HINT_KEY):
+            st.caption(
+                "Tap the layers icon at the top right of the map to show or hide "
+                "layers. Use two fingers to move the map."
+            )
         with st.expander("What the map layers mean"):
             for name, explanation in LAYER_EXPLANATIONS.items():
                 st.markdown(f"**{name}**: {explanation}")
@@ -452,15 +484,16 @@ def actions_tab(actions: pd.DataFrame) -> None:
         "actions",
     )
     with st.expander("All alerts as a table"):
-        table = actions.drop(columns=["Lat", "Lon", "first_position", "last_position"])
+        table = actions.drop(
+            columns=["Ref", "Lat", "Lon", "first_position", "last_position"]
+        )
         st.dataframe(
             table.style.map(priority_cell_style, subset=["Priority"]),
             hide_index=True,
             width="stretch",
             column_config={
-                "Starts": st.column_config.DatetimeColumn(format="ddd D MMM, HH:mm"),
-                "Until": st.column_config.DateColumn(format="ddd D MMM"),
-                "Ref": st.column_config.TextColumn(help="Internal segment IDs"),
+                "Starts": st.column_config.DatetimeColumn(format="dddd D MMMM, HH:mm"),
+                "Until": st.column_config.DateColumn(format="dddd D MMMM"),
             },
         )
 
@@ -525,11 +558,15 @@ def forecast_tab(
             point_ids,
             index=point_ids.index(default_point),
             format_func=labels.__getitem__,
+            # no typing, so phones show a plain list instead of the keyboard
+            filter_mode=None,
         )
     )
     point = points[points["point_id"] == selected].iloc[0]
     point_forecast = data.forecast[data.forecast["point_id"] == selected]
-    hours = chart_hours(forecast_run, as_of, config.FORECAST_WINDOW_H)
+    hours = chart_hours(
+        forecast_run, as_of, config.FORECAST_WINDOW_H, config.FORECAST_AHEAD_OF_NOW_H
+    )
     forecast = forecast_window(point_forecast, forecast_run, hours)
     severe_gust_ms = config.GUST_SEVERE_INLAND_MS
     if point["area"] == "coastal":
@@ -542,23 +579,26 @@ def forecast_tab(
     plot_config = {"displaylogo": False}
     left, right = st.columns(2)
     left.plotly_chart(
-        add_now_line(temperature_chart(forecast, title_prefix), as_of),
+        add_now_line(temperature_chart(forecast, title_prefix), forecast_run, as_of),
         config=plot_config,
     )
     right.plotly_chart(
-        add_now_line(gust_chart(forecast, severe_gust_ms, title_prefix), as_of),
+        add_now_line(
+            gust_chart(forecast, severe_gust_ms, title_prefix), forecast_run, as_of
+        ),
         config=plot_config,
     )
     if forecast["precip_mm"].sum() > 0:
         st.plotly_chart(
-            add_now_line(rain_chart(forecast, title_prefix), as_of),
+            add_now_line(rain_chart(forecast, title_prefix), forecast_run, as_of),
             config=plot_config,
         )
     else:
         st.caption("No rain in the forecast at this point.")
     st.caption(
         "Rail temperature is a model estimate, not a measurement. The charts show the "
-        "forecast made at the forecast run, the dotted line is now."
+        f"forecast made {date_text(forecast_run, DATE_TIME_YEAR_FORMAT)}, so they are the "
+        "same in every moment. The dotted line is now, the grey part has already happened."
     )
 
 
@@ -570,7 +610,8 @@ def about_tab() -> None:
     st.table(rule)
     st.write(
         "A stretch takes the most urgent priority of its alerts. Trees that can hit the "
-        "wires count more than forest zones, because many risky trees stand in tree belts "
+        "wires count more than the distance to mapped forest, because many risky trees "
+        "stand in tree belts "
         "that are not mapped as forest."
     )
     st.subheader("Assumptions and limits")
@@ -578,8 +619,8 @@ def about_tab() -> None:
         "- Weather thresholds are LHMT official criteria.\n"
         f"- The {config.RAIL_SPEED_LIMIT_C:.0f}°C rail rule is a team assumption.\n"
         "- The diagnostic train interval of about two weeks is a stated assumption.\n"
-        "- Tree results are a screening and need field checks. Outside the 10 m buffer "
-        "does not mean safe.\n"
+        "- Tree results are a screening and need field checks. Forest more than 10 m from "
+        "the track does not mean safe.\n"
         "- Rail temperature and tree reach are estimates, not measurements."
     )
     st.subheader("Sensors (simulated)")
@@ -597,8 +638,8 @@ def about_tab() -> None:
         "- **Culvert water level sensors** raise their own alerts: "
         f"{config.WATER_HAZARDOUS_PCT:.0f} % of the culvert height is hazardous, "
         f"{config.WATER_SEVERE_PCT:.0f} % is severe (team assumption). The culvert "
-        "locations are illustrative.\n"
-        "- A sensor only knows readings up to now, the time of the chosen snapshot."
+        "locations are examples.\n"
+        "- A sensor only knows readings up to now, the time of the chosen moment."
     )
     st.subheader("Data sources")
     st.markdown(
@@ -611,7 +652,8 @@ def page_style() -> str:
     """
     CSS for what the theme cannot set: larger bold tab labels, and on phones a smaller
     title, tabs and metric values with the metrics in a 2x2 grid, so the first screen is
-    not only headers.
+    not only headers. Less empty space above and below the page than Streamlit's default,
+    and the map layer hint only on phones, where the layer box is folded into an icon.
     """
     return (
         "<style>"
@@ -623,6 +665,11 @@ def page_style() -> str:
         f" font-size: {config.TAB_FONT_SIZE_REM}rem;"
         f" font-weight: {config.TAB_FONT_WEIGHT};"
         " }"
+        '[data-testid="stMainBlockContainer"] {'
+        f" padding-top: {config.PAGE_PADDING_TOP_REM}rem;"
+        f" padding-bottom: {config.PAGE_PADDING_BOTTOM_REM}rem; }}"
+        f"@media (min-width: {config.NARROW_MAX_WIDTH_PX + 1}px) {{"
+        f" .st-key-{LAYER_HINT_KEY} {{ display: none; }} }}"
         f"@media (max-width: {config.NARROW_MAX_WIDTH_PX}px) {{"
         f" h1 {{ font-size: {config.NARROW_TITLE_SIZE_REM}rem !important; }}"
         f' [role="tablist"] {{ gap: {config.NARROW_TAB_GAP_REM}rem; }}'
@@ -640,13 +687,44 @@ def page_style() -> str:
     )
 
 
+def show_data_label(data: DashboardData, folder: str) -> None:
+    """One short box naming every made-up, simulated or replayed part, details folded"""
+    has_simulated_sensors = data.sensors is not None and data.is_simulated_sensors
+    replay_title = None
+    if data.replay_text:
+        replay_title = config.REPLAY_TITLES.get(folder, data.replay_text)
+    label = data_label(
+        data.is_demo, data.is_simulated_weather, replay_title, has_simulated_sensors
+    )
+    if label is None:
+        return
+    text = f"**{label.labels}.** {label.summary}"
+    if label.is_made_up:
+        st.warning(text)
+    else:
+        st.info(text)
+    with st.expander("About this data"):
+        for detail in data_details(
+            data.is_demo,
+            data.is_simulated_weather,
+            data.replay_text,
+            has_simulated_sensors,
+        ):
+            st.markdown(detail)
+
+
 def main() -> None:
-    st.set_page_config(page_title="Rail climate risk", page_icon="🚆", layout="wide")
+    st.set_page_config(
+        page_title="Vilnius-Klaipėda weather risk", page_icon="🚆", layout="wide"
+    )
     st.html(page_style())
-    st.title("Rail climate risk")
-    scenario = st.segmented_control(
+    st.title("Weather risk on the Vilnius-Klaipėda railway")
+    # side by side on wide screens, phones stack the columns
+    scenario_column, moment_column = st.columns(config.SWITCH_COLUMN_WIDTHS)
+    scenario = scenario_column.pills(
         "Scenario",
         list(config.SCENARIOS),
+        wrap=True,
         default=next(iter(config.SCENARIOS)),
         key="scenario",
         on_change=clear_focus,
@@ -656,51 +734,30 @@ def main() -> None:
     folder = config.SCENARIOS[scenario]
     data = cached_data(folder)
     stations = stations_from_table(data.stations)
-    snapshot = st.segmented_control(
-        "Moment",
+    snapshot = moment_column.pills(
+        "Moment of the event",
         config.SNAPSHOT_LABELS,
+        wrap=True,
         default=config.SNAPSHOT_LABELS[0],
         key="snapshot",
         on_change=clear_focus,
-        help="Before the event (when the forecast was made), during its peak, or after "
-        "it. The forecast stays the same, only now moves.",
+        help="The same event at three times. Before: the forecast warns a day or two "
+        "ahead. During: the sensors confirm or reject the forecast alerts. After: the "
+        "Inspection tab flags the stretches hit since the last diagnostic train. The "
+        "forecast itself stays the same, only now moves.",
     )
     if snapshot is None:
         snapshot = config.SNAPSHOT_LABELS[0]
     forecast_run = forecast_time(data)
     as_of = snapshot_time(folder, snapshot, data)
 
-    st.caption(
-        "Decision-support prototype. Forecast from "
-        f"{forecast_run.strftime(DATE_TIME_YEAR_FORMAT)}, situation at "
-        f"{as_of.strftime(DATE_TIME_YEAR_FORMAT)} ({config.TIMEZONE}). Student prototype, "
-        "not an official product of the railway operator."
-    )
-    if data.is_demo and data.is_simulated_weather:
-        st.warning(
-            "**DEMO DATA, SIMULATED WEATHER.** Everything on this screen is made up for "
-            "testing, not a real forecast or measurement."
-        )
-    elif data.is_demo:
-        st.warning(
-            "**DEMO DATA.** Everything on this screen is made up for testing, "
-            "not a real forecast or measurement."
-        )
-    elif data.is_simulated_weather:
-        st.warning(
-            "**SIMULATED WEATHER.** The forecast, alerts and charts come from simulated "
-            "weather, not a real forecast."
-        )
-    if data.replay_text:
-        st.info(
-            f"**REPLAY.** {data.replay_text}. The tree risk and the weather forecast are "
-            "real data: open data and an archived forecast, not today's weather."
-        )
-    if data.sensors is not None and data.is_simulated_sensors:
-        st.warning(
-            "**SIMULATED SENSOR DATA.** The sensors on the map and their readings are "
-            "made up from the forecast, no real sensors are connected."
-        )
+    now_text = f"Now: {date_text(as_of, DATE_TIME_YEAR_FORMAT)}"
+    if as_of == forecast_run:
+        now_text += ", the forecast has just arrived."
+    else:
+        now_text += f". Forecast made {date_text(forecast_run, DATE_TIME_YEAR_FORMAT)}."
+    st.caption(f"**{config.SNAPSHOT_HINTS[snapshot]}**  \n{now_text}")
+    show_data_label(data, folder)
     for note in data.notes:
         st.info(note)
 
@@ -724,7 +781,7 @@ def main() -> None:
     )
 
     overview, actions_view, inspection, forecast, about = st.tabs(
-        [OVERVIEW_TAB, "Actions", "Inspection", "Forecast", "How it works"],
+        [OVERVIEW_TAB, "Actions", "Inspection", "Forecast", "About"],
         key=TABS_KEY,
         on_change="rerun",
     )
@@ -748,6 +805,11 @@ def main() -> None:
     if about.open:
         with about, st.spinner(LOADING_TEXT):
             about_tab()
+    st.divider()
+    st.caption(
+        "Student prototype, not an official product of the railway operator. "
+        f"Open source: [code on GitHub]({config.REPO_URL})"
+    )
 
 
 main()

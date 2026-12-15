@@ -32,7 +32,7 @@ LAYER_EXPLANATIONS = {
     "wires if it falls. This is the main tree risk.",
     LAYER_REACH_TRACK: "Stretches where a tree is tall enough to block the track, even if "
     "it cannot reach the wires.",
-    LAYER_ZONES: "Mapped forest within 6 m (Zone 1) or 6 to 10 m (Zone 2) of the track. "
+    LAYER_ZONES: "Mapped forest within 6 m or 6-10 m of the track. "
     "Many risky trees stand in tree belts that are not mapped as forest, so this layer "
     "misses some risk.",
     LAYER_HOTSPOTS: "The longest stretches where trees can hit the wires, ranked.",
@@ -41,7 +41,7 @@ LAYER_EXPLANATIONS = {
     "(substations are incomplete in open data).",
     LAYER_SENSORS: "Simulated sensor data, no real hardware: weather stations at two tree "
     "hotspots, rail temperature sensors on open stretches and culvert water level "
-    "sensors at illustrative locations. Click a sensor for its latest reading and the "
+    "sensors at example locations. Click a sensor for its latest reading and the "
     "last 24 hours.",
 }
 
@@ -66,6 +66,22 @@ ROWS
 </div>
 {% endmacro %}
 """
+
+
+class TouchScroll(MacroElement):
+    """
+    On touch screens, one finger scrolls the page and two fingers move and zoom the map.
+
+    Without it a phone user who swipes over the large map moves the map and cannot scroll
+    past it. A map element is used because the map component only renders the map's own
+    elements, not scripts added to the page.
+    """
+
+    _template = Template(
+        "{% macro script(this, kwargs) %}"
+        "if (L.Browser.mobile) { {{ this._parent.get_name() }}.dragging.disable(); }"
+        "{% endmacro %}"
+    )
 
 
 def legend_row(colour: str, weight: int, label: str, dashed: bool) -> str:
@@ -103,8 +119,8 @@ def add_legend(fmap: folium.Map) -> None:
     layer_rows = [
         (config.REACH_WIRE_COLOUR, "Trees can hit the wires"),
         (config.REACH_TRACK_COLOUR, "Trees can fall on the track"),
-        (config.ZONE_COLOURS[1], "Forest within 6 m (Zone 1)"),
-        (config.ZONE_COLOURS[2], "Forest 6 to 10 m (Zone 2)"),
+        (config.ZONE_COLOURS[1], "Forest within 6 m"),
+        (config.ZONE_COLOURS[2], "Forest 6-10 m"),
     ]
     for colour, label in layer_rows:
         rows.append(legend_row(colour, weight, label, dashed=True))
@@ -216,14 +232,31 @@ def add_focus(fmap: folium.Map, focus_lines: gpd.GeoDataFrame, label: str) -> No
     midpoint = focus_lines.geometry.iloc[len(focus_lines) // 2].interpolate(
         0.5, normalized=True
     )
-    folium.Marker([midpoint.y, midpoint.x], tooltip=label).add_to(fmap)
+    # an inline SVG pin, because the default Leaflet pin is an image that fails to load
+    # inside the map frame on some phones
+    pin_width, pin_height = config.FOCUS_PIN_SIZE_PX
+    pin_html = (
+        f'<svg width="{pin_width}" height="{pin_height}" viewBox="0 0 28 40">'
+        '<path d="M14 1C7 1 1 6.6 1 13.5C1 23 14 39 14 39S27 23 27 13.5C27 6.6 21 1 14 1Z" '
+        f'fill="{config.FOCUS_COLOUR}" stroke="{config.FOCUS_OUTLINE_COLOUR}" '
+        'stroke-width="2"/><circle cx="14" cy="13.5" r="5" fill="white"/></svg>'
+    )
+    folium.Marker(
+        [midpoint.y, midpoint.x],
+        tooltip=label,
+        icon=folium.DivIcon(
+            html=pin_html,
+            icon_size=(pin_width, pin_height),
+            icon_anchor=(pin_width // 2, pin_height),
+        ),
+    ).add_to(fmap)
     min_lon, min_lat, max_lon, max_lat = focus_lines.total_bounds
     fmap.fit_bounds(
         [[min_lat, min_lon], [max_lat, max_lon]], max_zoom=config.FOCUS_ZOOM
     )
 
 
-def sparkline_svg(values: list[float], threshold: float) -> str:
+def sparkline_svg(values: list[float], threshold: float, colour: str) -> str:
     """
     Small inline SVG line chart of readings, with a dashed threshold line.
 
@@ -249,7 +282,7 @@ def sparkline_svg(values: list[float], threshold: float) -> str:
         'style="overflow: visible">'
         f'<line x1="0" y1="{threshold_y}" x2="{width}" y2="{threshold_y}" '
         f'stroke="{config.BRAND_DARK_CHERRY}" stroke-dasharray="4 3" stroke-width="1"/>'
-        f'<polyline points="{points}" fill="none" stroke="{config.SENSOR_COLOUR}" '
+        f'<polyline points="{points}" fill="none" stroke="{colour}" '
         'stroke-width="2"/></svg>'
     )
 
@@ -270,17 +303,22 @@ def sensor_popup(sensor: dict, readings: pd.DataFrame, as_of: pd.Timestamp) -> s
     else:
         latest = latest_readings(own, as_of).iloc[0]
         lines.append(
-            f"Latest: <b>{latest['value']:.1f} {unit}</b> at {latest['time']:%a %d %b, %H:%M}"
+            f"Latest: <b>{latest['value']:.1f} {unit}</b> at {latest['time']:%A} {latest['time'].day} {latest['time']:%B, %H:%M}"
         )
         lines.append(f"Last {config.SENSOR_SPARKLINE_H} h:")
-        lines.append(sparkline_svg(list(recent["value"]), threshold))
+        lines.append(
+            sparkline_svg(
+                list(recent["value"]),
+                threshold,
+                config.SENSOR_LINE_COLOURS[sensor_type],
+            )
+        )
     threshold_note = "LHMT official criteria"
     if sensor_type in ("rail", "water"):
         threshold_note = "team assumption"
     lines.append(f"Alert level: {threshold:.0f} {unit} ({threshold_note})")
-    lines.append(f"FMEA row {sensor['fmea_row']}, roadmap: {sensor['phase']}")
     if sensor["illustrative"]:
-        lines.append("<i>Illustrative location</i>")
+        lines.append("<i>Example location</i>")
     lines.append("<i>Simulated sensor data</i>")
     body = "<br>".join(lines)
     return f'<div style="font: 12px Arial, sans-serif; line-height: 1.4">{body}</div>'
@@ -356,20 +394,17 @@ def risk_map(
         "alerts": "Alerts",
         "forest_zone": "Forest",
         "reach_wire_m": "Trees can hit the wires over (m)",
-        "segment_id": "Ref",
     }
 
     # the track itself, outside the layer box, so the line stays visible with every layer off
-    track_line = segments[["place", "segment_id", "geometry"]].copy()
+    track_line = segments[["place", "geometry"]].copy()
     track_line["colour"] = config.TRACK_COLOUR
     track_line["weight"] = config.TRACK_LINE_WEIGHT
     track_line["dash"] = None
     folium.GeoJson(
         track_line,
         style_function=style_from_properties,
-        tooltip=folium.GeoJsonTooltip(
-            fields=["place", "segment_id"], aliases=["Place", "Ref"]
-        ),
+        tooltip=folium.GeoJsonTooltip(fields=["place"], aliases=["Place"]),
         control=False,
     ).add_to(fmap)
 
@@ -427,4 +462,5 @@ def risk_map(
         add_focus(fmap, segments.iloc[first : last + 1], label)
     folium.LayerControl(collapsed=True).add_to(fmap)
     add_legend(fmap)
+    TouchScroll().add_to(fmap)
     return fmap
