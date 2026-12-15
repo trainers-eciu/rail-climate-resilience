@@ -52,6 +52,13 @@ for stretches over 20 km show no single coordinate or OpenStreetMap link.
 Places are named by the stations around them (e.g. "10-13 km past Kaišiadorys towards
 Radviliškis"). Internal segment IDs appear only as small "Ref" text.
 
+### Automatic deploy
+
+Every push to `main` runs `.github/workflows/deploy.yaml`: it runs the tests, builds the
+image (`ghcr.io/trainers-eciu/rail-climate-resilience`, tagged `latest` and with the
+commit id) and deploys it to the server. If a test fails, nothing is deployed. Watch the
+runs in the Actions tab, or start one there with "Run workflow".
+
 ## Using the map
 
 The map is on the Overview tab. At start it shows the whole line, coloured by priority,
