@@ -11,9 +11,7 @@ Where can falling trees cut the overhead wires of the 376 km Vilnius-Klaipėda r
 and when do storms and heat put the line at risk? This project screens the line in 1 km
 segments with open data only: OpenStreetMap forest, a 1 m canopy-height map and a free
 weather forecast. A decision-support dashboard combines both into priorities per stretch
-and flags stretches the diagnostic train will not inspect in time. The dashboard is live
-(link in the repository's About section) and deploys on every push to `main` once the
-tests pass.
+and flags stretches the diagnostic train will not inspect in time.
 
 ![The dashboard before the July 2024 storm, in the replay of its real forecast](media/dashboard.png)
 
@@ -159,6 +157,14 @@ one pytest run can test all parts.
 
 Without uv, the dev tools are not in `requirements.txt`. Install them into the activated
 environment with `pip install pytest ruff ty`, then run the same commands without `uv run`.
+
+### Continuous deployment
+
+Every push to `main` runs a GitHub Actions workflow
+([.github/workflows/deploy.yaml](.github/workflows/deploy.yaml)): it runs the tests, lint,
+format and type checks, builds the dashboard's Docker image, pushes it to the GitHub
+Container Registry and deploys it to a server, which runs the new image. If any check
+fails, nothing is deployed.
 
 ## Changing dependencies
 
